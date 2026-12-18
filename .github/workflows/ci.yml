@@ -27,8 +27,8 @@ concurrency:
 
 env:
   # Keep in step with apps/cms/Dockerfile (NODE_VERSION / PNPM_VERSION).
-  NODE_VERSION: 24.22.1
-  PNPM_VERSION: 12.8.1
+  NODE_VERSION: 24.24.0
+  PNPM_VERSION: 12.30.0
 
 jobs:
   # Pull requests only. Everything runs for workflow_call, workflow_dispatch and
@@ -91,7 +91,7 @@ jobs:
         if: ${{ !github.event.pull_request.head.repo.fork }}
       - uses: actions/checkout@v7
         if: ${{ github.event.pull_request.head.repo.fork }}
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: npm install --global "pnpm@${PNPM_VERSION}"
@@ -168,7 +168,7 @@ jobs:
       s3:
         # RustFS is the S3-compatible server the project runs in development
         # (docker/compose.yml). Pinned to match.
-        image: rustfs/rustfs:1.0.0
+        image: rustfs/rustfs:1.0.7
         env:
           RUSTFS_ACCESS_KEY: ciaccess
           RUSTFS_SECRET_KEY: ci-dummy-storage-secret
@@ -179,7 +179,7 @@ jobs:
         # The SMTP sink the mail suites send to, and the HTTP API they read
         # messages back from (src/server/mail/mailpit.test-utils.ts). Pinned to
         # match docker/compose.yml.
-        image: axllent/mailpit:v1.31.3
+        image: axllent/mailpit:v1.35.1
         ports:
           - 1025:1025
           - 8025:8025
@@ -204,7 +204,7 @@ jobs:
         if: ${{ !github.event.pull_request.head.repo.fork }}
       - uses: actions/checkout@v7
         if: ${{ github.event.pull_request.head.repo.fork }}
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: npm install --global "pnpm@${PNPM_VERSION}"
@@ -277,7 +277,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
       s3:
-        image: rustfs/rustfs:1.0.0
+        image: rustfs/rustfs:1.0.7
         env:
           RUSTFS_ACCESS_KEY: ciaccess
           RUSTFS_SECRET_KEY: ci-dummy-storage-secret
@@ -286,7 +286,7 @@ jobs:
         # Invitations and account mail are sent here; the smoke test reads the
         # invite link from the UI, not from this service. Pinned to match
         # docker/compose.yml.
-        image: axllent/mailpit:v1.31.3
+        image: axllent/mailpit:v1.35.1
     env:
       # The job runs inside the Playwright container, so the services are reached
       # by their service names. The CMS runs in the same container on
@@ -321,7 +321,7 @@ jobs:
         if: ${{ !github.event.pull_request.head.repo.fork }}
       - uses: actions/checkout@v7
         if: ${{ github.event.pull_request.head.repo.fork }}
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: npm install --global "pnpm@${PNPM_VERSION}"
@@ -422,7 +422,7 @@ jobs:
           # The secret scan reads the full git history.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: npm install --global "pnpm@${PNPM_VERSION}"

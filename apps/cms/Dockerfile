@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f apps/cms/Dockerfile .
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
 
 FROM base AS deps
-ARG PNPM_VERSION=12.8.1
+ARG PNPM_VERSION=12.30.0
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN npm install --global pnpm@${PNPM_VERSION}
