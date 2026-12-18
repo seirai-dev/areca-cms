@@ -14,6 +14,13 @@ import {
 import { QueryError } from '#/components/ui/query-error'
 import { RadioCard, RadioCards } from '#/components/ui/radio-cards'
 import { SegmentedControl } from '#/components/ui/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '#/components/ui/select'
 import { Skeleton } from '#/components/ui/skeleton'
 import { SlideOver } from '#/components/ui/slide-over'
 import { Tag } from '#/components/ui/tag'
@@ -73,6 +80,7 @@ export function RunDialog({
 
   const body = (
     <RunForm
+      compact={mobile}
       scope={scope}
       onScopeChange={setScope}
       clients={clients}
@@ -87,7 +95,7 @@ export function RunDialog({
   const footer = (
     <div className="flex w-full flex-wrap items-center justify-end gap-2">
       {!canStart ? (
-        <span className="mr-auto text-caption font-normal text-text-muted">
+        <span className="w-full text-caption font-normal text-text-muted sm:mr-auto sm:w-auto">
           {m.image_optimizer_choose_one()}
         </span>
       ) : null}
@@ -157,6 +165,7 @@ export function RunDialog({
 }
 
 function RunForm({
+  compact,
   scope,
   onScopeChange,
   clients,
@@ -166,6 +175,8 @@ function RunForm({
   mode,
   onModeChange,
 }: {
+  /** Phones: a select instead of the three-way switch, which cannot fit. */
+  compact: boolean
   scope: ScopeKind
   onScopeChange: (scope: ScopeKind) => void
   clients: Set<string>
@@ -181,37 +192,69 @@ function RunForm({
 
   return (
     <>
-      <fieldset className="grid gap-3">
+      <fieldset className="grid min-w-0 gap-3">
         <legend
           id={scopeLabelId}
           className="mb-3 text-[14px] leading-5 font-medium text-text-primary"
         >
           {m.image_optimizer_scope_label()}
         </legend>
-        <SegmentedControl
-          value={scope}
-          onValueChange={onScopeChange}
-          fullWidth
-          aria-label={m.image_optimizer_scope_label()}
-          data-testid="image-optimizer-scope"
-          options={[
-            {
-              value: 'all',
-              label: m.image_optimizer_scope_all(),
-              testId: 'image-optimizer-scope-all',
-            },
-            {
-              value: 'clients',
-              label: m.image_optimizer_scope_choose_clients(),
-              testId: 'image-optimizer-scope-clients',
-            },
-            {
-              value: 'sites',
-              label: m.image_optimizer_scope_choose_sites(),
-              testId: 'image-optimizer-scope-sites',
-            },
-          ]}
-        />
+        {compact ? (
+          <Select
+            value={scope}
+            onValueChange={(next) => onScopeChange(next as ScopeKind)}
+          >
+            <SelectTrigger
+              className="w-full"
+              aria-labelledby={scopeLabelId}
+              data-testid="image-optimizer-scope"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" data-testid="image-optimizer-scope-all">
+                {m.image_optimizer_scope_all()}
+              </SelectItem>
+              <SelectItem
+                value="clients"
+                data-testid="image-optimizer-scope-clients"
+              >
+                {m.image_optimizer_scope_choose_clients()}
+              </SelectItem>
+              <SelectItem
+                value="sites"
+                data-testid="image-optimizer-scope-sites"
+              >
+                {m.image_optimizer_scope_choose_sites()}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        ) : (
+          <SegmentedControl
+            value={scope}
+            onValueChange={onScopeChange}
+            fullWidth
+            aria-label={m.image_optimizer_scope_label()}
+            data-testid="image-optimizer-scope"
+            options={[
+              {
+                value: 'all',
+                label: m.image_optimizer_scope_all(),
+                testId: 'image-optimizer-scope-all',
+              },
+              {
+                value: 'clients',
+                label: m.image_optimizer_scope_choose_clients(),
+                testId: 'image-optimizer-scope-clients',
+              },
+              {
+                value: 'sites',
+                label: m.image_optimizer_scope_choose_sites(),
+                testId: 'image-optimizer-scope-sites',
+              },
+            ]}
+          />
+        )}
         {scope === 'all' ? null : targets.isError ? (
           <QueryError query={targets} />
         ) : !targets.data ? (
@@ -249,7 +292,7 @@ function RunForm({
         )}
       </fieldset>
 
-      <fieldset className="grid gap-3">
+      <fieldset className="grid min-w-0 gap-3">
         <legend
           id={modeLabelId}
           className="mb-3 text-[14px] leading-5 font-medium text-text-primary"

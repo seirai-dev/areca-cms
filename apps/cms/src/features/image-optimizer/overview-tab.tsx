@@ -293,8 +293,8 @@ function ActiveRunRow({ run }: { run: RunView }) {
   const done = c.done + c.skipped + c.failed
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-border-default px-3 py-2.5">
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate text-callout font-medium text-text-primary">
+      <div className="grid min-w-48 flex-1 gap-0.5">
+        <span className="text-callout font-medium text-text-primary">
           {runModeLabel(run.mode)}
         </span>
         <span className="text-caption font-normal text-text-muted tnum">

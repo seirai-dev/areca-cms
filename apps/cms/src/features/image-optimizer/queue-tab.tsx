@@ -11,7 +11,7 @@ import { StatusPill } from '#/components/ui/status-pill'
 import { absoluteTimeLabel, formatRelativeTime } from '#/lib/relative-time'
 import { m } from '#/paraglide/messages'
 
-import { JobThumb, LaneTag, Pager, kindLabel } from './parts'
+import { JobThumb, LaneTag, Pager, errorLabel, kindLabel } from './parts'
 import { QUEUE_PAGE_SIZE, queueQuery, settingsQuery } from './queries'
 import type { LaneFilter, QueuedJob } from './queries'
 import { useOptimizerActions } from './use-optimizer-actions'
@@ -37,11 +37,8 @@ export function QueueTab() {
   }, [data, page])
 
   return (
-    <div
-      className="surface-card overflow-hidden"
-      data-testid="image-optimizer-queue"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-default px-4 py-2.5">
+    <div className="grid gap-3" data-testid="image-optimizer-queue">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           size="sm"
           value={lane}
@@ -71,7 +68,7 @@ export function QueueTab() {
         {settings.data ? (
           <Button
             type="button"
-            variant="quiet"
+            variant="secondary"
             size="sm"
             loading={actions.setLibraryPaused.isPending}
             onClick={() => actions.setLibraryPaused.mutate(!paused)}
@@ -87,29 +84,36 @@ export function QueueTab() {
       </div>
 
       {paused ? (
-        <p
+        <div
           role="status"
-          className="border-b border-border-default bg-status-warning-bg px-4 py-2.5 text-callout text-text-primary"
+          className="flex items-start gap-3 rounded-control bg-status-warning-bg p-3"
         >
-          <span className="font-medium">
-            {m.image_optimizer_library_paused()}.
-          </span>{' '}
-          <span className="text-text-secondary">
-            {m.image_optimizer_library_paused_body()}
-          </span>
-        </p>
+          <Pause
+            weight="fill"
+            className="mt-0.5 size-4 shrink-0 text-icon-warning"
+          />
+          <div className="grid min-w-0 gap-0.5">
+            <span className="text-callout font-medium text-text-primary">
+              {m.image_optimizer_library_paused()}
+            </span>
+            <span className="text-callout text-text-secondary">
+              {m.image_optimizer_library_paused_body()}
+            </span>
+          </div>
+        </div>
       ) : null}
 
       {query.isError ? (
         <QueryError title={m.image_optimizer_queue_error()} query={query} />
       ) : !data ? (
-        <div className="grid gap-2 p-4" aria-busy="true">
+        <div className="grid gap-2" aria-busy="true">
           <Skeleton className="h-14 rounded-control" />
           <Skeleton className="h-14 rounded-control" />
           <Skeleton className="h-14 rounded-control" />
         </div>
       ) : data.items.length === 0 ? (
         <EmptyState
+          card
           size="sm"
           tone="neutral"
           icon={<Tray />}
@@ -118,23 +122,25 @@ export function QueueTab() {
           data-testid="image-optimizer-queue-empty"
         />
       ) : (
-        <>
+        <div className="surface-card overflow-hidden">
           <ul className="divide-y divide-border-default">
             {data.items.map((job) => (
               <QueueRow key={job.jobId} job={job} />
             ))}
           </ul>
-          <div className="border-t border-border-default">
-            <Pager
-              page={page}
-              pageSize={QUEUE_PAGE_SIZE}
-              total={data.total}
-              onPageChange={setPage}
-              busy={query.isFetching}
-              data-testid="image-optimizer-queue-pager"
-            />
-          </div>
-        </>
+          {data.total > QUEUE_PAGE_SIZE ? (
+            <div className="border-t border-border-default">
+              <Pager
+                page={page}
+                pageSize={QUEUE_PAGE_SIZE}
+                total={data.total}
+                onPageChange={setPage}
+                busy={query.isFetching}
+                data-testid="image-optimizer-queue-pager"
+              />
+            </div>
+          ) : null}
+        </div>
       )}
     </div>
   )
@@ -146,7 +152,7 @@ function QueueRow({ job }: { job: QueuedJob }) {
   const kind = kindLabel(job.kind)
   return (
     <li
-      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3"
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3"
       data-testid="image-optimizer-queue-row"
       data-status={job.status}
     >
@@ -162,25 +168,25 @@ function QueueRow({ job }: { job: QueuedJob }) {
           {[job.clientName, kind].filter(Boolean).join(', ')}
         </span>
       </div>
-      <div className="flex items-center gap-2 justify-self-end">
-        <LaneTag lane={job.lane} />
-        {job.status === 'queued' ? (
-          <Button
-            type="button"
-            variant="quiet"
-            size="xs"
-            aria-label={m.image_optimizer_cancel_job_label({
-              name: job.filename,
-            })}
-            disabled={actions.cancelJob.isPending}
-            onClick={() => actions.cancelJob.mutate(job.jobId)}
-            data-testid="image-optimizer-cancel-job"
-          >
-            {m.image_optimizer_cancel_job()}
-          </Button>
-        ) : null}
-      </div>
-      <div className="col-start-2 col-end-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      {job.status === 'queued' ? (
+        <Button
+          type="button"
+          variant="quiet"
+          size="xs"
+          className="justify-self-end"
+          aria-label={m.image_optimizer_cancel_job_label({
+            name: job.filename,
+          })}
+          loading={actions.cancelJob.isPending}
+          onClick={() => actions.cancelJob.mutate(job.jobId)}
+          data-testid="image-optimizer-cancel-job"
+        >
+          {m.image_optimizer_cancel_job()}
+        </Button>
+      ) : (
+        <span />
+      )}
+      <div className="col-start-2 col-end-4 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {job.status === 'running' ? (
           <StatusPill
             tone="accent"
@@ -193,9 +199,13 @@ function QueueRow({ job }: { job: QueuedJob }) {
             tone="warning"
             icon="clock"
             size="sm"
-            label={m.image_optimizer_status_retrying({
-              time: formatRelativeTime(job.nextAttemptAt),
-            })}
+            label={
+              Date.parse(job.nextAttemptAt) > Date.now()
+                ? m.image_optimizer_status_retrying({
+                    time: formatRelativeTime(job.nextAttemptAt),
+                  })
+                : m.image_optimizer_status_retrying_soon()
+            }
             title={absoluteTimeLabel(job.nextAttemptAt)}
           />
         ) : (
@@ -206,12 +216,13 @@ function QueueRow({ job }: { job: QueuedJob }) {
             label={m.image_optimizer_status_waiting()}
           />
         )}
+        <LaneTag lane={job.lane} />
         {retrying && job.error ? (
           <span
-            className="min-w-0 truncate text-caption font-normal text-text-muted"
+            className="min-w-0 basis-full text-caption font-normal text-text-muted"
             title={job.error}
           >
-            {job.error}
+            {errorLabel(job.errorCode)}
           </span>
         ) : null}
       </div>

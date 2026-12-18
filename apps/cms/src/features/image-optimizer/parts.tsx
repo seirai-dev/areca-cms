@@ -4,6 +4,7 @@ import { CaretLeft, CaretRight, ImageSquare } from '@phosphor-icons/react'
 import { Button } from '#/components/ui/button'
 import { Tag } from '#/components/ui/tag'
 import type {
+  ImageJobErrorCode,
   ImageOptimizationKind,
   ImageOptimizationLane,
 } from '#/lib/image-optimizer'
@@ -23,6 +24,57 @@ export function kindLabel(kind: ImageOptimizationKind) {
   if (kind === 'reoptimize') return m.image_optimizer_kind_reoptimize()
   if (kind === 'restore') return m.image_optimizer_kind_restore()
   return null
+}
+
+/** A plain sentence for a job's error; the raw text stays behind "Details". */
+export function errorLabel(code: ImageJobErrorCode | null) {
+  switch (code) {
+    case 'damaged':
+      return m.image_optimizer_error_damaged()
+    case 'missing':
+      return m.image_optimizer_error_missing()
+    case 'too_large':
+      return m.image_optimizer_error_too_large()
+    case 'interrupted':
+      return m.image_optimizer_error_interrupted()
+    case 'changed':
+      return m.image_optimizer_error_changed()
+    default:
+      return m.image_optimizer_error_unknown()
+  }
+}
+
+/**
+ * A failed job's reason in plain words, with the stored error text in a
+ * small "Details" disclosure for whoever has to dig further.
+ */
+export function JobError({
+  code,
+  raw,
+}: {
+  code: ImageJobErrorCode | null
+  raw: string | null
+}) {
+  return (
+    <div className="grid min-w-0 gap-1" data-testid="image-optimizer-error">
+      <p
+        className="text-caption font-normal text-text-error"
+        data-error-code={code ?? 'unknown'}
+      >
+        {errorLabel(code)}
+      </p>
+      {raw ? (
+        <details className="group/details min-w-0 text-caption font-normal text-text-muted">
+          <summary className="w-fit cursor-pointer rounded-[4px] select-none hover:text-text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus">
+            {m.image_optimizer_error_details()}
+          </summary>
+          <p className="mt-1 font-mono text-[12px] leading-4 break-words text-text-secondary">
+            {raw}
+          </p>
+        </details>
+      ) : null}
+    </div>
+  )
 }
 
 export function LaneTag({ lane }: { lane: ImageOptimizationLane }) {

@@ -91,15 +91,15 @@ export function CheckboxList({
       </div>
       <div className="flex items-center justify-between gap-2 border-b border-border-default px-3 py-1.5">
         <span
-          className="text-caption font-normal text-text-muted tnum"
+          className="whitespace-nowrap text-caption font-normal text-text-muted tnum"
           aria-live="polite"
         >
           {countLabel}
         </span>
-        <span className="flex gap-1">
+        <span className="flex shrink-0 gap-1">
           <button
             type="button"
-            className="rounded-[6px] px-1.5 py-0.5 text-caption text-text-accent outline-none hover:underline focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-text-disabled disabled:no-underline"
+            className="rounded-[6px] px-1.5 py-0.5 text-caption whitespace-nowrap text-text-accent outline-none hover:underline focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-text-disabled disabled:no-underline"
             disabled={pickable.length === 0}
             onClick={() => {
               const next = new Set(selected)
@@ -111,7 +111,7 @@ export function CheckboxList({
           </button>
           <button
             type="button"
-            className="rounded-[6px] px-1.5 py-0.5 text-caption text-text-secondary outline-none hover:underline focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-text-disabled disabled:no-underline"
+            className="rounded-[6px] px-1.5 py-0.5 text-caption whitespace-nowrap text-text-secondary outline-none hover:underline focus-visible:outline-2 focus-visible:outline-border-focus disabled:text-text-disabled disabled:no-underline"
             disabled={selected.size === 0}
             onClick={() => onSelectedChange(new Set())}
           >

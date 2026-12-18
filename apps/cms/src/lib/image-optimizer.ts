@@ -92,3 +92,32 @@ export const FINISHED_IMAGE_JOB_STATUSES = [
   'failed',
   'cancelled',
 ] as const satisfies readonly ImageOptimizationJobStatus[]
+
+/**
+ * What went wrong with a job, in terms the agency can act on. The raw error
+ * text stays stored on the job; the screen shows a plain sentence per code
+ * and keeps the raw text behind "Details".
+ */
+export type ImageJobErrorCode =
+  'damaged' | 'missing' | 'too_large' | 'interrupted' | 'changed' | 'unknown'
+
+const ERROR_PATTERNS: ReadonlyArray<[ImageJobErrorCode, RegExp]> = [
+  ['missing', /missing from storage|NoSuchKey/i],
+  ['too_large', /pixel limit|too large|out of memory/i],
+  ['interrupted', /stopped before the image was finished/i],
+  ['changed', /asset changed/i],
+  [
+    'damaged',
+    /corrupt|premature end|truncated|unsupported image format|bad (seek|huffman|marker)|vips(jpeg|png|webp)|libpng|libspng|not a known file format|invalid (png|jpeg|webp|image)|unexpected end/i,
+  ],
+]
+
+/** Classifies a job's stored error text. Null when there is no error. */
+export function imageJobErrorCode(
+  error: string | null | undefined,
+): ImageJobErrorCode | null {
+  if (!error) return null
+  for (const [code, pattern] of ERROR_PATTERNS)
+    if (pattern.test(error)) return code
+  return 'unknown'
+}

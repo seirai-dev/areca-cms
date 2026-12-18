@@ -26,7 +26,7 @@ import {
   formatPercent,
   savedRatio,
 } from './format'
-import { JobThumb, LaneTag, Pager, kindLabel } from './parts'
+import { JobError, JobThumb, LaneTag, Pager, kindLabel } from './parts'
 import {
   HISTORY_PAGE_SIZE,
   RUNS_PAGE_SIZE,
@@ -72,108 +72,107 @@ export function HistoryTab({ onRun }: { onRun: () => void }) {
         <h2 id="io-history-images" className="sr-only">
           {m.image_optimizer_history_images_title()}
         </h2>
-        <div className="surface-card overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border-default px-4 py-2.5">
-            <Select
-              value={status}
-              onValueChange={(next) => {
-                setStatus(next as HistoryStatusFilter)
-                setPage(1)
-              }}
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={status}
+            onValueChange={(next) => {
+              setStatus(next as HistoryStatusFilter)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger
+              className="w-full sm:w-44"
+              aria-label={m.image_optimizer_status_label()}
+              data-testid="image-optimizer-history-status"
             >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={m.image_optimizer_status_label()}
-                data-testid="image-optimizer-history-status"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">
-                  {m.image_optimizer_status_all()}
-                </SelectItem>
-                <SelectItem value="done">
-                  {m.image_optimizer_status_done()}
-                </SelectItem>
-                <SelectItem value="skipped">
-                  {m.image_optimizer_status_skipped()}
-                </SelectItem>
-                <SelectItem value="failed">
-                  {m.image_optimizer_status_failed()}
-                </SelectItem>
-                <SelectItem value="cancelled">
-                  {m.image_optimizer_status_cancelled()}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={clientId}
-              onValueChange={(next) => {
-                setClientId(next)
-                setPage(1)
-              }}
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {m.image_optimizer_status_all()}
+              </SelectItem>
+              <SelectItem value="done">
+                {m.image_optimizer_status_done()}
+              </SelectItem>
+              <SelectItem value="skipped">
+                {m.image_optimizer_status_skipped()}
+              </SelectItem>
+              <SelectItem value="failed">
+                {m.image_optimizer_status_failed()}
+              </SelectItem>
+              <SelectItem value="cancelled">
+                {m.image_optimizer_status_cancelled()}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={clientId}
+            onValueChange={(next) => {
+              setClientId(next)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger
+              className="w-full sm:w-56"
+              aria-label={m.image_optimizer_client_label()}
+              data-testid="image-optimizer-history-client"
             >
-              <SelectTrigger
-                className="w-full sm:w-56"
-                aria-label={m.image_optimizer_client_label()}
-                data-testid="image-optimizer-history-client"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_CLIENTS}>
-                  {m.image_optimizer_all_clients()}
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CLIENTS}>
+                {m.image_optimizer_all_clients()}
+              </SelectItem>
+              {(targets.data?.clients ?? []).map((client) => (
+                <SelectItem key={client.id} value={client.id}>
+                  {client.name}
                 </SelectItem>
-                {(targets.data?.clients ?? []).map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-          {query.isError ? (
-            <QueryError
-              title={m.image_optimizer_history_error()}
-              query={query}
+        {query.isError ? (
+          <QueryError title={m.image_optimizer_history_error()} query={query} />
+        ) : !data ? (
+          <div className="grid gap-2" aria-busy="true">
+            <Skeleton className="h-16 rounded-control" />
+            <Skeleton className="h-16 rounded-control" />
+            <Skeleton className="h-16 rounded-control" />
+          </div>
+        ) : data.items.length === 0 ? (
+          filtered ? (
+            <EmptyState
+              card
+              size="sm"
+              tone="neutral"
+              title={m.image_optimizer_history_empty_filtered()}
+              data-testid="image-optimizer-history-empty"
             />
-          ) : !data ? (
-            <div className="grid gap-2 p-4" aria-busy="true">
-              <Skeleton className="h-16 rounded-control" />
-              <Skeleton className="h-16 rounded-control" />
-              <Skeleton className="h-16 rounded-control" />
-            </div>
-          ) : data.items.length === 0 ? (
-            filtered ? (
-              <EmptyState
-                size="sm"
-                tone="neutral"
-                title={m.image_optimizer_history_empty_filtered()}
-                data-testid="image-optimizer-history-empty"
-              />
-            ) : (
-              <EmptyState
-                size="sm"
-                tone="accent"
-                icon={<ImagesSquare />}
-                title={m.image_optimizer_history_empty_title()}
-                description={m.image_optimizer_history_empty_body()}
-                action={
-                  <Button type="button" variant="secondary" onClick={onRun}>
-                    {m.image_optimizer_run()}
-                  </Button>
-                }
-                data-testid="image-optimizer-history-empty"
-              />
-            )
           ) : (
-            <>
-              <ul className="divide-y divide-border-default">
-                {data.items.map((job) => (
-                  <HistoryRow key={job.jobId} job={job} />
-                ))}
-              </ul>
+            <EmptyState
+              card
+              size="sm"
+              tone="accent"
+              icon={<ImagesSquare />}
+              title={m.image_optimizer_history_empty_title()}
+              description={m.image_optimizer_history_empty_body()}
+              action={
+                <Button type="button" variant="secondary" onClick={onRun}>
+                  {m.image_optimizer_run()}
+                </Button>
+              }
+              data-testid="image-optimizer-history-empty"
+            />
+          )
+        ) : (
+          <div className="surface-card overflow-hidden">
+            <ul className="divide-y divide-border-default">
+              {data.items.map((job) => (
+                <HistoryRow key={job.jobId} job={job} />
+              ))}
+            </ul>
+            {data.total > HISTORY_PAGE_SIZE ? (
               <div className="border-t border-border-default">
                 <Pager
                   page={page}
@@ -184,9 +183,9 @@ export function HistoryTab({ onRun }: { onRun: () => void }) {
                   data-testid="image-optimizer-history-pager"
                 />
               </div>
-            </>
-          )}
-        </div>
+            ) : null}
+          </div>
+        )}
       </section>
 
       <RunsList />
@@ -322,14 +321,26 @@ function HistoryRow({ job }: { job: HistoryJob }) {
         </span>
       </div>
 
-      <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-2 md:col-start-3 md:row-start-1 md:justify-self-end">
+      <div className="col-start-2 min-w-0 empty:hidden">
+        {job.status === 'failed' ? (
+          <JobError code={job.errorCode} raw={job.error} />
+        ) : job.status === 'skipped' ? (
+          <p className="text-caption font-normal text-text-muted">
+            {skipLabel(job)}
+          </p>
+        ) : (
+          <SizeChange job={job} />
+        )}
+      </div>
+      <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-2 empty:hidden md:col-start-3 md:row-span-2 md:row-start-1 md:self-center md:justify-self-end">
         {job.canRetry ? (
           <>
             <Button
               type="button"
               variant="secondary"
               size="xs"
-              disabled={actions.retry.isPending}
+              loading={actions.retry.isPending}
+              disabled={actions.dismiss.isPending}
               onClick={() => actions.retry.mutate(job.jobId)}
               data-testid="image-optimizer-retry"
             >
@@ -339,7 +350,8 @@ function HistoryRow({ job }: { job: HistoryJob }) {
               type="button"
               variant="quiet"
               size="xs"
-              disabled={actions.dismiss.isPending}
+              loading={actions.dismiss.isPending}
+              disabled={actions.retry.isPending}
               onClick={() => actions.dismiss.mutate(job.jobId)}
               data-testid="image-optimizer-dismiss"
             >
@@ -367,23 +379,6 @@ function HistoryRow({ job }: { job: HistoryJob }) {
             </Button>
           </ConfirmDialog>
         ) : null}
-      </div>
-
-      <div className="col-start-2 min-w-0 md:col-end-4">
-        {job.status === 'failed' ? (
-          <p
-            className="text-caption font-normal break-words text-text-error"
-            data-testid="image-optimizer-error"
-          >
-            {job.error ?? m.shared_something_went_wrong()}
-          </p>
-        ) : job.status === 'skipped' ? (
-          <p className="text-caption font-normal text-text-muted">
-            {skipLabel(job)}
-          </p>
-        ) : (
-          <SizeChange job={job} />
-        )}
       </div>
     </li>
   )
@@ -458,14 +453,14 @@ function RunsList() {
           {m.image_optimizer_runs_empty()}
         </p>
       ) : (
-        <div className="border-y border-border-default">
+        <div className="surface-card overflow-hidden">
           <ul className="divide-y divide-border-default">
             {data.items.map((run) => {
               const status = RUN_STATUS[run.status]
               return (
                 <li
                   key={run.id}
-                  className="grid gap-1 py-3"
+                  className="grid gap-1 px-4 py-3"
                   data-testid="image-optimizer-run-row"
                   data-status={run.status}
                 >
@@ -505,13 +500,17 @@ function RunsList() {
               )
             })}
           </ul>
-          <Pager
-            page={page}
-            pageSize={RUNS_PAGE_SIZE}
-            total={data.total}
-            onPageChange={setPage}
-            busy={query.isFetching}
-          />
+          {data.total > RUNS_PAGE_SIZE ? (
+            <div className="border-t border-border-default">
+              <Pager
+                page={page}
+                pageSize={RUNS_PAGE_SIZE}
+                total={data.total}
+                onPageChange={setPage}
+                busy={query.isFetching}
+              />
+            </div>
+          ) : null}
         </div>
       )}
     </section>

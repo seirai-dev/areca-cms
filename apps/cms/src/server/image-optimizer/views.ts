@@ -10,10 +10,14 @@ import {
   user,
 } from '#/db/schema'
 import { assetFileUrl } from '#/lib/content/utils'
-import { OPTIMIZABLE_MIME_TYPES } from '#/lib/image-optimizer'
+import {
+  OPTIMIZABLE_MIME_TYPES,
+  imageJobErrorCode,
+} from '#/lib/image-optimizer'
 import type { SiteEnvironment } from '#/lib/types'
 import type {
   AssetOptimizationResult,
+  ImageJobErrorCode,
   ImageOptimizationJobStatus,
   ImageOptimizationKind,
   ImageOptimizationLane,
@@ -285,6 +289,7 @@ export type QueuedImageJob = JobAsset & {
   nextAttemptAt: string
   /** The last attempt's error while a retry waits. */
   error: string | null
+  errorCode: ImageJobErrorCode | null
   createdAt: string
   startedAt: string | null
 }
@@ -342,6 +347,7 @@ export async function listQueuedImageJobs(input: {
       attempts: row.attempts,
       nextAttemptAt: iso(row.nextAttemptAt) as string,
       error: row.error,
+      errorCode: imageJobErrorCode(row.error),
       createdAt: iso(row.createdAt) as string,
       startedAt: iso(row.startedAt),
     })),
@@ -363,7 +369,9 @@ export type FinishedImageJob = JobAsset & {
   attempts: number
   before: { size: number; width: number | null; height: number | null } | null
   after: { size: number; width: number | null; height: number | null } | null
+  /** The stored error text, for "Details". */
   error: string | null
+  errorCode: ImageJobErrorCode | null
   finishedAt: string | null
   /** The asset's last result (skip reason, settings used). */
   assetResult: AssetOptimizationResult | null
@@ -446,6 +454,7 @@ export async function listImageJobHistory(input: {
       before: dims(row.beforeSize, row.beforeWidth, row.beforeHeight),
       after: dims(row.afterSize, row.afterWidth, row.afterHeight),
       error: row.error,
+      errorCode: imageJobErrorCode(row.error),
       finishedAt: iso(row.finishedAt),
       assetResult: row.assetResult,
       canRestore: Boolean(row.canRestore),
