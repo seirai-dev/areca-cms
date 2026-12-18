@@ -14,10 +14,6 @@ allowBuilds:
   workerd: true
   '@openrouter/sdk': false
 
-minimumReleaseAgeExclude:
-  - '@fumadocs/base-ui@16.17.1'
-  - '@fumadocs/tailwind@0.1.3'
-
 overrides:
   "@esbuild-kit/core-utils>esbuild": 0.25.12
   # Patched transitive versions (pnpm audit --prod). Remove once the parent packages ship them.
