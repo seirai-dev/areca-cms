@@ -215,7 +215,7 @@ Detected by `@tanstack/react-start` in `package.json`. This section is for a sit
 
 No framework yet? Use the TanStack CLI: `<pm> dlx @tanstack/cli@latest create`. Do not use `create-tsrouter-app`. The rest of this skill assumes the site already exists.
 
-Dependency to add (ask first): `@tanstack/markdown@1.0.0`, the same version the SDK pins. Install it with `<pm> add @tanstack/markdown@1.0.0`.
+Dependency to add (ask first): `@tanstack/markdown@1.2.2`, the same version the SDK pins. Install it with `<pm> add @tanstack/markdown@1.2.2`.
 
 Rules for this framework:
 

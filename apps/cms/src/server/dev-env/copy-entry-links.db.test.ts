@@ -146,9 +146,10 @@ describe.skipIf(!hasDb)(
           collection: 'articles',
         })
         expect(pushed!.status).toBe('published')
-        expect(
-          firstLinkAttrs(pushed!.publishedData as Record<string, unknown>),
-        ).toMatchObject({ entryId: target.id, href: '/blog/b-old' })
+        expect(firstLinkAttrs(pushed!.publishedData)).toMatchObject({
+          entryId: target.id,
+          href: '/blog/b-old',
+        })
       })
     })
   },

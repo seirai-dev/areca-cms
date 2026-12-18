@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 
 import { absoluteTimeLabel, formatRelativeTime } from '#/lib/relative-time'
 import type { StatusTone } from '#/lib/status'

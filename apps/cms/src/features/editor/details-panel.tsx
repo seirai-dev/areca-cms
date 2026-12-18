@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import { ArrowCounterClockwise, CalendarX } from '@phosphor-icons/react'
 
 import { formatDateTime, slugify } from '#/lib/content/utils'

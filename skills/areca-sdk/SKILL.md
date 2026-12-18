@@ -165,7 +165,7 @@ Only when the CMS site has content languages. Set `languages`, `routes`, `requir
 ## Rich text
 
 ```tsx
-import { Markdown } from "@tanstack/markdown/react"; // pnpm add @tanstack/markdown@1.0.0 (match the SDK)
+import { Markdown } from "@tanstack/markdown/react"; // pnpm add @tanstack/markdown@1.2.2 (match the SDK)
 import { richTextComponents } from "@areca-cms/site-sdk/rich-text-react";
 import { richTextDocument } from "@areca-cms/site-sdk";
 
