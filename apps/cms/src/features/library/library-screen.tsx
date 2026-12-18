@@ -33,6 +33,7 @@ import { listMembersFn } from '#/server/fn/admin'
 import type { Me } from '#/server/fn/me'
 
 import { AssetDetail } from './asset-detail'
+import { OptimizingPill } from './optimizing-pill'
 import {
   ACCEPTED_TYPES,
   isImage,
@@ -474,6 +475,7 @@ function AssetTile({
         >
           {asset.originalFilename}
         </span>
+        <OptimizingPill status={asset.optimizationStatus} />
         {missingAlt ? (
           <Hint label={m.library_no_description()} side="top">
             <span

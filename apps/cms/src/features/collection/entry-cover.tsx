@@ -3,18 +3,29 @@ import { useQuery } from '@tanstack/react-query'
 import { FileText } from '@phosphor-icons/react'
 
 import type { MediaAsset } from '#/features/editor/media-upload'
+import { optimizingRefetchInterval } from '#/features/library/optimizing-pill'
 import { queryKeys } from '#/lib/query-keys'
 import { assetThumbnail } from '#/lib/content/utils'
 import { cn } from '#/lib/utils'
 import { getAssetFn } from '#/server/fn/assets'
 
 /** One cached asset lookup per id (shared by covers, thumbs and the editor). */
-export function useAsset(assetId: string | undefined) {
+export function useAsset(
+  assetId: string | undefined,
+  options: {
+    /** Refetch every few seconds while the optimizer has the file (image well). */
+    pollWhileOptimizing?: boolean
+  } = {},
+) {
   return useQuery({
     queryKey: queryKeys.asset(assetId ?? ''),
     queryFn: () => getAssetFn({ data: { id: assetId! } }),
     enabled: Boolean(assetId),
     staleTime: 5 * 60 * 1000,
+    refetchInterval: (query) =>
+      options.pollWhileOptimizing && query.state.data
+        ? optimizingRefetchInterval([query.state.data])
+        : false,
   })
 }
 

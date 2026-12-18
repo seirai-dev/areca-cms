@@ -1,3 +1,4 @@
+import type { AssetOptimizationStatus } from '#/lib/image-optimizer'
 import { m } from '#/paraglide/messages'
 
 export type MediaAsset = {
@@ -8,6 +9,8 @@ export type MediaAsset = {
   width: number | null
   height: number | null
   altText: string | null
+  /** The optimizer's state; "Optimizing" shows while queued or running. */
+  optimizationStatus?: AssetOptimizationStatus
 }
 
 /** Upload one file to the client's Library (`/api/assets/upload`). */

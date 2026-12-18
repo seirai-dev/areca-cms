@@ -34,6 +34,10 @@ import { FADE, SPRING_SMALL } from '#/lib/motion'
 import { cn } from '#/lib/utils'
 import { m } from '#/paraglide/messages'
 import { listAssetsFn } from '#/server/fn/assets'
+import {
+  OptimizingPill,
+  optimizingRefetchInterval,
+} from '#/features/library/optimizing-pill'
 
 import { MEDIA_ACCEPT, uploadAssetFile, isPickerImage } from './media-upload'
 import type { MediaAsset } from './media-upload'
@@ -90,6 +94,8 @@ export function MediaPickerDialog({
     getNextPageParam: (lastPage, _pages, offset) =>
       lastPage.length > PAGE ? offset + PAGE : undefined,
     enabled: open,
+    refetchInterval: (query) =>
+      open ? optimizingRefetchInterval(query.state.data?.pages.flat()) : false,
   })
 
   const uploadMutation = useMutation({
@@ -381,6 +387,7 @@ function PickerTile({
       >
         {asset.originalFilename}
       </span>
+      <OptimizingPill status={asset.optimizationStatus} />
     </motion.button>
   )
 }
