@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { db, pool } from '#/db'
 import {
   asset,
+  assetRetiredFile,
   deletedContentArchive,
   entry,
   entryRevision,
@@ -367,6 +368,43 @@ describe.skipIf(!process.env.DATABASE_URL)(
         const deleted = storage.delete.mock.calls.map(([key]) => key as string)
         expect(new Set(deleted)).toEqual(
           new Set([storageKey, ...derivedStorageKeys(storageKey)]),
+        )
+      })
+    })
+
+    it('deletes the original and retired files of every asset with its organization', async () => {
+      await withTestSite(async (ctx) => {
+        const current = `${ctx.org.id}/current.webp`
+        const original = `${ctx.org.id}/original.png`
+        const retired = `${ctx.org.id}/retired.webp`
+        const [image] = await db
+          .insert(asset)
+          .values({
+            organizationId: ctx.org.id,
+            storageKey: current,
+            originalStorageKey: original,
+            originalMimeType: 'image/png',
+            originalFilename: 'photo.webp',
+            mimeType: 'image/webp',
+            size: 4,
+          })
+          .returning()
+        await db.insert(assetRetiredFile).values({
+          assetId: image.id,
+          organizationId: ctx.org.id,
+          storageKey: retired,
+        })
+        await deleteSite(ctx.site.id, ctx.actor.id)
+        storage.delete.mockClear()
+        await deleteOrganization(ctx.org.id, ctx.actor.id)
+        const deleted = storage.delete.mock.calls.map(([key]) => key as string)
+        expect(new Set(deleted)).toEqual(
+          new Set(
+            [current, original, retired].flatMap((key) => [
+              key,
+              ...derivedStorageKeys(key),
+            ]),
+          ),
         )
       })
     })

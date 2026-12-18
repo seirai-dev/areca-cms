@@ -32,6 +32,7 @@ import { Route as AppAgencyActivityRouteImport } from './routes/_app/agency/acti
 import { Route as AppAgencyAiRouteImport } from './routes/_app/agency/ai'
 import { Route as AppAgencyBrandingRouteImport } from './routes/_app/agency/branding'
 import { Route as AppAgencyConnectAiRouteImport } from './routes/_app/agency/connect-ai'
+import { Route as AppAgencyImageOptimizerRouteImport } from './routes/_app/agency/image-optimizer'
 import { Route as AppAgencyMailRouteImport } from './routes/_app/agency/mail'
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
 import { Route as AppSitesSiteIdRouteImport } from './routes/_app/sites/$siteId'
@@ -184,6 +185,11 @@ const AppAgencyBrandingRoute = AppAgencyBrandingRouteImport.update({
 const AppAgencyConnectAiRoute = AppAgencyConnectAiRouteImport.update({
   id: '/connect-ai',
   path: '/connect-ai',
+  getParentRoute: () => AppAgencyRoute,
+} as any)
+const AppAgencyImageOptimizerRoute = AppAgencyImageOptimizerRouteImport.update({
+  id: '/image-optimizer',
+  path: '/image-optimizer',
   getParentRoute: () => AppAgencyRoute,
 } as any)
 const AppAgencyMailRoute = AppAgencyMailRouteImport.update({
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/agency/ai': typeof AppAgencyAiRoute
   '/agency/branding': typeof AppAgencyBrandingRoute
   '/agency/connect-ai': typeof AppAgencyConnectAiRoute
+  '/agency/image-optimizer': typeof AppAgencyImageOptimizerRoute
   '/agency/mail': typeof AppAgencyMailRoute
   '/sites/$siteId': typeof AppSitesSiteIdRouteWithChildren
   '/api/agency/mcp': typeof ApiAgencyMcpRoute
@@ -470,6 +477,7 @@ export interface FileRoutesByTo {
   '/agency/ai': typeof AppAgencyAiRoute
   '/agency/branding': typeof AppAgencyBrandingRoute
   '/agency/connect-ai': typeof AppAgencyConnectAiRoute
+  '/agency/image-optimizer': typeof AppAgencyImageOptimizerRoute
   '/agency/mail': typeof AppAgencyMailRoute
   '/api/agency/mcp': typeof ApiAgencyMcpRoute
   '/api/assets/upload': typeof ApiAssetsUploadRoute
@@ -533,6 +541,7 @@ export interface FileRoutesById {
   '/_app/agency/ai': typeof AppAgencyAiRoute
   '/_app/agency/branding': typeof AppAgencyBrandingRoute
   '/_app/agency/connect-ai': typeof AppAgencyConnectAiRoute
+  '/_app/agency/image-optimizer': typeof AppAgencyImageOptimizerRoute
   '/_app/agency/mail': typeof AppAgencyMailRoute
   '/_app/sites/$siteId': typeof AppSitesSiteIdRouteWithChildren
   '/api/agency/mcp': typeof ApiAgencyMcpRoute
@@ -598,6 +607,7 @@ export interface FileRouteTypes {
     | '/agency/ai'
     | '/agency/branding'
     | '/agency/connect-ai'
+    | '/agency/image-optimizer'
     | '/agency/mail'
     | '/sites/$siteId'
     | '/api/agency/mcp'
@@ -659,6 +669,7 @@ export interface FileRouteTypes {
     | '/agency/ai'
     | '/agency/branding'
     | '/agency/connect-ai'
+    | '/agency/image-optimizer'
     | '/agency/mail'
     | '/api/agency/mcp'
     | '/api/assets/upload'
@@ -721,6 +732,7 @@ export interface FileRouteTypes {
     | '/_app/agency/ai'
     | '/_app/agency/branding'
     | '/_app/agency/connect-ai'
+    | '/_app/agency/image-optimizer'
     | '/_app/agency/mail'
     | '/_app/sites/$siteId'
     | '/api/agency/mcp'
@@ -953,6 +965,13 @@ declare module '@tanstack/react-router' {
       path: '/connect-ai'
       fullPath: '/agency/connect-ai'
       preLoaderRoute: typeof AppAgencyConnectAiRouteImport
+      parentRoute: typeof AppAgencyRoute
+    }
+    '/_app/agency/image-optimizer': {
+      id: '/_app/agency/image-optimizer'
+      path: '/image-optimizer'
+      fullPath: '/agency/image-optimizer'
+      preLoaderRoute: typeof AppAgencyImageOptimizerRouteImport
       parentRoute: typeof AppAgencyRoute
     }
     '/_app/agency/mail': {
@@ -1250,6 +1269,7 @@ interface AppAgencyRouteChildren {
   AppAgencyAiRoute: typeof AppAgencyAiRoute
   AppAgencyBrandingRoute: typeof AppAgencyBrandingRoute
   AppAgencyConnectAiRoute: typeof AppAgencyConnectAiRoute
+  AppAgencyImageOptimizerRoute: typeof AppAgencyImageOptimizerRoute
   AppAgencyMailRoute: typeof AppAgencyMailRoute
   AppAgencyIndexRoute: typeof AppAgencyIndexRoute
   AppAgencyClientsOrgIdRoute: typeof AppAgencyClientsOrgIdRoute
@@ -1263,6 +1283,7 @@ const AppAgencyRouteChildren: AppAgencyRouteChildren = {
   AppAgencyAiRoute: AppAgencyAiRoute,
   AppAgencyBrandingRoute: AppAgencyBrandingRoute,
   AppAgencyConnectAiRoute: AppAgencyConnectAiRoute,
+  AppAgencyImageOptimizerRoute: AppAgencyImageOptimizerRoute,
   AppAgencyMailRoute: AppAgencyMailRoute,
   AppAgencyIndexRoute: AppAgencyIndexRoute,
   AppAgencyClientsOrgIdRoute: AppAgencyClientsOrgIdRoute,

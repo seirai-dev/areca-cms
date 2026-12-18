@@ -1,14 +1,13 @@
-import { and, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, lt, lte, not, sql } from 'drizzle-orm'
 
 import { getStorage } from '#/adapters'
 import { db } from '#/db'
 import type { Tx } from '#/db'
-import { asset, imageOptimizationJob } from '#/db/schema'
+import { asset, imageOptimizationJob, imageOptimizationRun } from '#/db/schema'
 import { OPTIMIZABLE_MIME_TYPES } from '#/lib/image-optimizer'
 import type {
   AssetOptimizationResult,
   AssetOptimizationStatus,
-  ImageOptimizationJobStatus,
   ImageOptimizationLane,
   ImageOptimizationSkipReason,
 } from '#/lib/image-optimizer'
@@ -17,9 +16,10 @@ import { createLogger, redactString } from '#/server/log'
 
 import { optimizeImage } from './encode'
 import { encodeSettings, getImageOptimizerSettings } from './settings'
-import { finishIdleRuns } from './runs'
+import { finishIdleRuns, settleCancelledAssets } from './runs'
 import { restingStatus } from './status'
 import { swapAssetFile } from './swap'
+import type { SwapOutcome } from './swap'
 
 const log = createLogger('image-optimizer')
 
@@ -122,9 +122,15 @@ async function setAssetStatus(
     .where(inArray(asset.id, assetIds))
 }
 
+/** The job belongs to a run that was cancelled: it is not tried again. */
+const IN_CANCELLED_RUN = sql`exists (select 1 from ${imageOptimizationRun}
+  where ${imageOptimizationRun.id} = ${imageOptimizationJob.runId}
+  and ${imageOptimizationRun.status} = 'cancelled')`
+
 /**
  * Jobs whose worker stopped (lease expired) go back to the queue; the lost
- * run counts as an attempt. A job that already used its last attempt fails.
+ * run counts as an attempt. A job that already used its last attempt fails;
+ * one whose run was cancelled meanwhile is cancelled instead of requeued.
  */
 export async function recoverExpiredImageJobs(): Promise<number> {
   return db.transaction(async (tx) => {
@@ -132,12 +138,23 @@ export async function recoverExpiredImageJobs(): Promise<number> {
       eq(imageOptimizationJob.status, 'running'),
       lt(imageOptimizationJob.leaseUntil, sql`now()`),
     )
+    const retryable = and(
+      expired,
+      lt(imageOptimizationJob.attempts, IMAGE_JOB_MAX_ATTEMPTS),
+    )
+    const cancelled = await tx
+      .update(imageOptimizationJob)
+      .set({ status: 'cancelled', leaseUntil: null, finishedAt: sql`now()` })
+      .where(and(retryable, IN_CANCELLED_RUN))
+      .returning({ assetId: imageOptimizationJob.assetId })
+    await settleCancelledAssets(
+      tx,
+      cancelled.map((row) => row.assetId),
+    )
     const requeued = await tx
       .update(imageOptimizationJob)
       .set({ status: 'queued', leaseUntil: null, nextAttemptAt: sql`now()` })
-      .where(
-        and(expired, lt(imageOptimizationJob.attempts, IMAGE_JOB_MAX_ATTEMPTS)),
-      )
+      .where(and(retryable, not(IN_CANCELLED_RUN)))
       .returning({ assetId: imageOptimizationJob.assetId })
     await setAssetStatus(
       tx,
@@ -160,7 +177,7 @@ export async function recoverExpiredImageJobs(): Promise<number> {
       )
       .returning({ assetId: imageOptimizationJob.assetId })
     for (const row of failed) await settleAssetStatus(tx, row.assetId, 'failed')
-    return requeued.length + failed.length
+    return cancelled.length + requeued.length + failed.length
   })
 }
 
@@ -204,15 +221,19 @@ async function settleAssetStatus(
     .where(eq(asset.id, assetId))
 }
 
+type FileSize = { size: number; width: number | null; height: number | null }
+
 type JobOutcome =
+  /** Kept the file; the job ends `skipped` with this reason. */
   | {
-      status: Extract<ImageOptimizationJobStatus, 'done' | 'skipped'>
-      reason?: ImageOptimizationSkipReason
-      before?: { size: number; width: number | null; height: number | null }
-      after?: { size: number; width: number | null; height: number | null }
+      status: 'skipped'
+      reason: ImageOptimizationSkipReason
+      before?: FileSize
     }
   /** The asset is gone; its job went with it. */
   | { status: 'gone' }
+  /** The swap committed and marked the job `done` in its own transaction. */
+  | { status: 'swapped' }
 
 function sizeOf(row: AssetRow, which: 'current' | 'original') {
   return which === 'original' && row.originalStorageKey
@@ -246,12 +267,9 @@ async function runImageJob(job: ImageJob): Promise<JobOutcome> {
       target: { kind: 'original' },
       result,
       skipIfKeepOriginal: false,
+      job: { id: job.id, attempts: job.attempts },
     })
-    if (swapped.status === 'stale') throw new Error('The asset changed.')
-    if (swapped.status === 'gone') return { status: 'gone' }
-    if (swapped.status !== 'swapped')
-      return { status: 'skipped', reason: 'no_original', before }
-    return { status: 'done', before, after: result.after }
+    return swapJobOutcome(swapped, before)
   }
 
   if (row.optimizationKeepOriginal)
@@ -308,12 +326,27 @@ async function runImageJob(job: ImageJob): Promise<JobOutcome> {
     },
     result: { kind: job.kind, outcome: 'optimized', before, after, settings },
     skipIfKeepOriginal: true,
+    job: { id: job.id, attempts: job.attempts },
   })
-  if (swapped.status === 'stale') throw new Error('The asset changed.')
-  if (swapped.status === 'gone') return { status: 'gone' }
-  if (swapped.status !== 'swapped')
-    return { status: 'skipped', reason: 'no_original', before }
-  return { status: 'done', before, after }
+  return swapJobOutcome(swapped, before)
+}
+
+/** What a swap means for its job. A stale swap throws, so the job retries. */
+function swapJobOutcome(swapped: SwapOutcome, before: FileSize): JobOutcome {
+  switch (swapped.status) {
+    case 'swapped':
+      return { status: 'swapped' }
+    case 'gone':
+      return { status: 'gone' }
+    case 'stale':
+      // Also a lost claim: then the retry below is a no-op (`ownedBy`).
+      throw new Error('The asset changed.')
+    case 'opted_out':
+      return { status: 'skipped', reason: 'client_opted_out', before }
+    case 'kept_original':
+    case 'no_original':
+      return { status: 'skipped', reason: 'no_original', before }
+  }
 }
 
 /** Runs one claimed job to its end: done, skipped, a retry, or failed. */
@@ -327,31 +360,29 @@ export async function processImageJob(job: ImageJob): Promise<void> {
       await retryOrFail(job, error)
       return
     }
-    if (outcome.status === 'gone') return
+    if (outcome.status === 'gone' || outcome.status === 'swapped') return
+    const skipped = outcome
     await db.transaction(async (tx) => {
       const finished = await tx
         .update(imageOptimizationJob)
         .set({
-          status: outcome.status,
+          status: 'skipped',
           leaseUntil: null,
           finishedAt: sql`now()`,
           error: null,
-          beforeSize: outcome.before?.size ?? null,
-          beforeWidth: outcome.before?.width ?? null,
-          beforeHeight: outcome.before?.height ?? null,
-          afterSize: outcome.after?.size ?? null,
-          afterWidth: outcome.after?.width ?? null,
-          afterHeight: outcome.after?.height ?? null,
+          skipReason: skipped.reason,
+          beforeSize: skipped.before?.size ?? null,
+          beforeWidth: skipped.before?.width ?? null,
+          beforeHeight: skipped.before?.height ?? null,
         })
         .where(ownedBy(job))
         .returning({ id: imageOptimizationJob.id })
       if (finished.length === 0) return
-      if (outcome.status === 'skipped')
-        await settleAssetStatus(
-          tx,
-          job.assetId,
-          job.kind === 'restore' ? 'none' : 'skipped',
-        )
+      await settleAssetStatus(
+        tx,
+        job.assetId,
+        job.kind === 'restore' ? 'none' : 'skipped',
+      )
     })
   } finally {
     stopLease()
@@ -373,6 +404,33 @@ async function retryOrFail(job: ImageJob, error: unknown) {
     err: error,
   })
   await db.transaction(async (tx) => {
+    // A run cancelled while this job ran: the job is not tried again.
+    const runCancelled =
+      delay !== undefined &&
+      job.runId !== null &&
+      (
+        await tx
+          .select({ status: imageOptimizationRun.status })
+          .from(imageOptimizationRun)
+          .where(eq(imageOptimizationRun.id, job.runId))
+      ).at(0)?.status === 'cancelled'
+    if (runCancelled) {
+      const cancelled = await tx
+        .update(imageOptimizationJob)
+        .set({
+          status: 'cancelled',
+          leaseUntil: null,
+          finishedAt: sql`now()`,
+          error: message,
+        })
+        .where(ownedBy(job))
+        .returning({ assetId: imageOptimizationJob.assetId })
+      await settleCancelledAssets(
+        tx,
+        cancelled.map((row) => row.assetId),
+      )
+      return
+    }
     const updated = await tx
       .update(imageOptimizationJob)
       .set(

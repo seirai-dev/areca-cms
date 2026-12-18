@@ -1,4 +1,6 @@
 import {
+  canonicalRichTextAssetUrls,
+  richTextAssetLinkKeys,
   richTextAssetRefs,
   richTextAssetsAuthorizedFrom,
 } from '#/server/assets/richtext-ownership'
@@ -577,6 +579,34 @@ export async function validateContentOwnership(
   data: EntryData,
   connection: DbReader = db,
 ) {
+  return (
+    await checkContentOwnership(
+      siteId,
+      organizationId,
+      fields,
+      data,
+      connection,
+    )
+  ).errors
+}
+
+/**
+ * `validateContentOwnership`, plus `data` with every rich-text asset URL in
+ * canonical form: an image `src` or link `href` that names one of the
+ * organization's assets by an alias (a percent-encoded key, its original or
+ * a retired key, e.g. from an editor tab opened before the optimizer swapped
+ * the file) points at `/api/assets/file/<current key>` again. Saves store
+ * that data, so the retired-file sweep's literal key check sees every use.
+ * Run it under the save's asset lock: then no swap can move a key between
+ * this lookup and the write.
+ */
+export async function checkContentOwnership(
+  siteId: string,
+  organizationId: string,
+  fields: Field[],
+  data: EntryData,
+  connection: DbReader = db,
+): Promise<{ errors: FieldError[]; data: EntryData }> {
   const scopes: { data: EntryData; prefix: string }[] = [{ data, prefix: '' }]
   const translations = data[I18N_KEY]
   if (isPlainObject(translations)) {
@@ -588,6 +618,8 @@ export async function validateContentOwnership(
 
   const assetIds = new Set<string>()
   const storageKeys = new Set<string>()
+  /** Keys named by asset links: canonicalized, but not an ownership check. */
+  const linkKeys = new Set<string>()
   const referenceIds = new Set<string>()
   for (const scope of scopes) {
     const ogImage = readEntrySeo(scope.data).ogImage
@@ -597,6 +629,7 @@ export async function validateContentOwnership(
       if (field.type === 'richtext') {
         const refs = richTextAssetRefs(value)
         if (!refs.malformed) refs.storageKeys.forEach((k) => storageKeys.add(k))
+        richTextAssetLinkKeys(value).forEach((k) => linkKeys.add(k))
       }
       if (typeof value !== 'string' || !value) continue
       if (field.type === 'reference' && field.collection)
@@ -607,6 +640,8 @@ export async function validateContentOwnership(
 
   const ownedIds = new Set<string>()
   const ownedKeys = new Map<string, unknown>()
+  /** Every key of an organization asset named in the document → its current key. */
+  const currentKeys = new Map<string, string>()
   if (assetIds.size > 0) {
     const rows = await connection
       .select({ id: asset.id })
@@ -619,17 +654,24 @@ export async function validateContentOwnership(
       )
     for (const row of rows) ownedIds.add(row.id)
   }
-  if (storageKeys.size > 0) {
+  if (storageKeys.size > 0 || linkKeys.size > 0) {
     // A rich-text image may still name the asset's original or a retired WebP
     // (an editor tab opened before the optimizer swapped the file).
     const matches = await assetsByAnyKey(
       organizationId,
-      [...storageKeys],
-      async (ids) => ids.map((id) => ({ id })),
+      [...new Set([...storageKeys, ...linkKeys])],
+      (ids) =>
+        connection
+          .select({ id: asset.id, storageKey: asset.storageKey })
+          .from(asset)
+          .where(inArray(asset.id, ids)),
       connection,
     )
-    for (const { keys } of matches)
-      for (const key of keys) ownedKeys.set(key, true)
+    for (const { row, keys } of matches)
+      for (const key of keys) {
+        currentKeys.set(key, row.storageKey)
+        if (storageKeys.has(key)) ownedKeys.set(key, true)
+      }
   }
   const references = new Set<string>()
   if (referenceIds.size > 0) {
@@ -682,5 +724,36 @@ export async function validateContentOwnership(
         })
     }
   }
-  return errors
+  return { errors, data: withCanonicalAssetUrls(data, fields, currentKeys) }
+}
+
+/** `data` with its rich-text asset URLs canonical, in every language slot. */
+function withCanonicalAssetUrls(
+  data: EntryData,
+  fields: Field[],
+  currentKeys: ReadonlyMap<string, string>,
+): EntryData {
+  if (currentKeys.size === 0) return data
+  const canonicalSlot = (slot: EntryData): EntryData => {
+    let next = slot
+    for (const field of fields) {
+      if (field.type !== 'richtext' || !(field.key in slot)) continue
+      const value = canonicalRichTextAssetUrls(slot[field.key], currentKeys)
+      if (value !== slot[field.key]) next = { ...next, [field.key]: value }
+    }
+    return next
+  }
+  let next = canonicalSlot(data)
+  const translations = data[I18N_KEY]
+  if (isPlainObject(translations)) {
+    let changed = false
+    const slots: Record<string, unknown> = {}
+    for (const [locale, slot] of Object.entries(translations)) {
+      const canonical = isPlainObject(slot) ? canonicalSlot(slot) : slot
+      if (canonical !== slot) changed = true
+      slots[locale] = canonical
+    }
+    if (changed) next = { ...next, [I18N_KEY]: slots }
+  }
+  return next
 }

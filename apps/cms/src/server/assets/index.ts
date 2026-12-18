@@ -291,6 +291,49 @@ export async function updateAsset(
   })
 }
 
+/**
+ * The objects an asset leaves in storage when it goes (D6): its current file,
+ * its original and every retired WebP, each with its derived thumbnails.
+ * Asset and organization deletion both queue exactly these.
+ */
+export function assetObjectKeys(item: AssetKeys): string[] {
+  return storageKeysOf(item).flatMap((key) => [key, ...derivedStorageKeys(key)])
+}
+
+/** Every asset of the organization with all its keys, for organization deletion. */
+export async function organizationAssetKeys(
+  tx: Tx,
+  organizationId: string,
+): Promise<AssetKeys[]> {
+  const [rows, retired] = await Promise.all([
+    tx
+      .select({
+        id: asset.id,
+        storageKey: asset.storageKey,
+        originalStorageKey: asset.originalStorageKey,
+      })
+      .from(asset)
+      .where(eq(asset.organizationId, organizationId)),
+    tx
+      .select({
+        assetId: assetRetiredFile.assetId,
+        storageKey: assetRetiredFile.storageKey,
+      })
+      .from(assetRetiredFile)
+      .where(eq(assetRetiredFile.organizationId, organizationId)),
+  ])
+  const retiredByAsset = new Map<string, string[]>()
+  for (const row of retired) {
+    const list = retiredByAsset.get(row.assetId) ?? []
+    list.push(row.storageKey)
+    retiredByAsset.set(row.assetId, list)
+  }
+  return rows.map((row) => ({
+    ...row,
+    retiredStorageKeys: retiredByAsset.get(row.id) ?? [],
+  }))
+}
+
 /** The asset with every key it is served under (asset-keys.ts). */
 async function withRetiredKeys(tx: Tx, row: Asset): Promise<Asset & AssetKeys> {
   const retired = await tx
@@ -401,16 +444,9 @@ export async function deleteAsset(
     const keyed = await withRetiredKeys(tx, existing)
     const usage = await retainedAssetUsage(tx, keyed)
     if (usage > 0) throw new AssetInUseError(usage)
-    // The current file, the original and any retired WebPs go with the asset
-    // (D6), each with its derived thumbnails.
-    const keys = storageKeysOf(keyed)
     await tx
       .insert(storageObjectDeletion)
-      .values(
-        keys
-          .flatMap((key) => [key, ...derivedStorageKeys(key)])
-          .map((storageKey) => ({ storageKey })),
-      )
+      .values(assetObjectKeys(keyed).map((storageKey) => ({ storageKey })))
       .onConflictDoNothing()
     await tx.delete(asset).where(eq(asset.id, id))
     if (by) await auditAsset(tx, 'asset.delete', existing, by)

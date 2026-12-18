@@ -11,6 +11,7 @@ import { FormField } from '#/components/ui/form-field'
 import { Input } from '#/components/ui/input'
 import { SettingsSection } from '#/components/ui/settings-section'
 import { Hint } from '#/components/ui/tooltip'
+import { ClientOptimizationSection } from '#/features/image-optimizer/client-optimization-section'
 import { OrgNotificationsSection } from '#/features/notifications/org-notifications-section'
 import { useStepUp } from '#/features/security/step-up'
 import { m } from '#/paraglide/messages'
@@ -58,7 +59,8 @@ function useClientSettings(client: ClientRow) {
 }
 
 /**
- * Client › Settings (brief §3.11): rename ("Save name"), and the danger zone
+ * Client › Settings (brief §3.11): rename ("Save name"), notifications,
+ * "Do not optimize images", and the danger zone
  * to delete the client, blocked while it still has sites (with a link to the
  * Sites tab), type-to-confirm with the short name.
  */
@@ -124,6 +126,11 @@ export function ClientSettings({
       <OrgNotificationsSection
         organizationId={client.id}
         organizationName={client.name}
+      />
+
+      <ClientOptimizationSection
+        organizationId={client.id}
+        name={client.name}
       />
 
       <SettingsSection

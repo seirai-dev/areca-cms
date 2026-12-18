@@ -13,7 +13,11 @@ import { NotFoundError } from '#/server/content/errors'
  */
 export type OrganizationLockMode = 'update' | 'no-key-update'
 
-/** Lock order: organization, site, then asset/library. */
+/**
+ * Lock order: organization, site, then asset/library. Organization deletion
+ * is the exception: it takes the exclusive asset lock first (usage.ts,
+ * "Lock order with the organization row").
+ */
 export async function lockOrganizationForMutation(
   tx: Tx,
   organizationId: string,

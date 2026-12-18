@@ -10,10 +10,14 @@ import {
   user,
 } from '#/db/schema'
 import { assetFileUrl } from '#/lib/content/utils'
-import { OPTIMIZABLE_MIME_TYPES } from '#/lib/image-optimizer'
+import {
+  OPTIMIZABLE_MIME_TYPES,
+  imageJobErrorCode,
+} from '#/lib/image-optimizer'
 import type { SiteEnvironment } from '#/lib/types'
 import type {
-  AssetOptimizationResult,
+  ImageOptimizationSkipReason,
+  ImageJobErrorCode,
   ImageOptimizationJobStatus,
   ImageOptimizationKind,
   ImageOptimizationLane,
@@ -285,6 +289,7 @@ export type QueuedImageJob = JobAsset & {
   nextAttemptAt: string
   /** The last attempt's error while a retry waits. */
   error: string | null
+  errorCode: ImageJobErrorCode | null
   createdAt: string
   startedAt: string | null
 }
@@ -342,6 +347,7 @@ export async function listQueuedImageJobs(input: {
       attempts: row.attempts,
       nextAttemptAt: iso(row.nextAttemptAt) as string,
       error: row.error,
+      errorCode: imageJobErrorCode(row.error),
       createdAt: iso(row.createdAt) as string,
       startedAt: iso(row.startedAt),
     })),
@@ -363,10 +369,12 @@ export type FinishedImageJob = JobAsset & {
   attempts: number
   before: { size: number; width: number | null; height: number | null } | null
   after: { size: number; width: number | null; height: number | null } | null
+  /** The stored error text, for "Details". */
   error: string | null
+  errorCode: ImageJobErrorCode | null
   finishedAt: string | null
-  /** The asset's last result (skip reason, settings used). */
-  assetResult: AssetOptimizationResult | null
+  /** Why this job kept the file, when it was `skipped`. */
+  skipReason: ImageOptimizationSkipReason | null
   /** "Restore original" applies: the asset serves an optimizer WebP now (D15). */
   canRestore: boolean
   /** "Retry" and "Dismiss" apply. */
@@ -410,7 +418,7 @@ export async function listImageJobHistory(input: {
         afterHeight: imageOptimizationJob.afterHeight,
         error: imageOptimizationJob.error,
         finishedAt: imageOptimizationJob.finishedAt,
-        assetResult: asset.optimizationResult,
+        skipReason: imageOptimizationJob.skipReason,
         canRestore: sql<boolean>`${IS_OPTIMIZED} and not ${asset.optimizationKeepOriginal}`,
         ...jobAssetColumns,
       })
@@ -446,8 +454,9 @@ export async function listImageJobHistory(input: {
       before: dims(row.beforeSize, row.beforeWidth, row.beforeHeight),
       after: dims(row.afterSize, row.afterWidth, row.afterHeight),
       error: row.error,
+      errorCode: imageJobErrorCode(row.error),
       finishedAt: iso(row.finishedAt),
-      assetResult: row.assetResult,
+      skipReason: row.skipReason as ImageOptimizationSkipReason | null,
       canRestore: Boolean(row.canRestore),
       canRetry: row.status === 'failed',
     })),
