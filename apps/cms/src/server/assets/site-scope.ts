@@ -5,6 +5,8 @@ import { asset } from '#/db/schema'
 import { SEO_KEY } from '#/lib/seo'
 import { loadAssetLookup } from './index'
 import type { Asset } from './index'
+import { storageKeysOf } from './asset-keys'
+import type { AssetKeys } from './asset-keys'
 import { richTextAssetRefs } from './richtext-ownership'
 import { mayReferenceAssets } from './usage'
 
@@ -23,7 +25,7 @@ const HAS_IMAGE_NODE = '%"type": "image"%'
  */
 async function siteReferences(
   siteId: string,
-  among?: readonly Pick<Asset, 'id' | 'storageKey'>[],
+  among?: readonly AssetKeys[],
 ): Promise<AssetRefs> {
   const mentions = (column: SQL) =>
     among ? mayReferenceAssets(among, [column]) : sql`true`
@@ -171,28 +173,50 @@ export async function siteAssetsAmong(
   siteId: string,
   refs: { ids: readonly string[]; storageKeys: readonly string[] },
 ): Promise<Asset[]> {
-  if (refs.ids.length === 0 && refs.storageKeys.length === 0) return []
-  const lookup = await loadAssetLookup(organizationId, refs)
-  const candidates = [...lookup.byId.values()]
-  const shared = candidates.filter((row) => row.originSiteId !== siteId)
-  if (shared.length === 0) return candidates
-  const granted = await siteReferences(siteId, shared)
-  return candidates.filter(
-    (row) =>
-      row.originSiteId === siteId ||
-      granted.ids.has(row.id) ||
-      granted.storageKeys.has(row.storageKey),
-  )
+  return (await siteAssetLookup(organizationId, siteId, refs)).rows
 }
 
+/**
+ * `siteAssetsAmong` as a lookup. `byStorageKey` also maps the older keys
+ * among `refs` (an original, a retired WebP) to their asset.
+ */
 export async function siteAssetLookup(
   organizationId: string,
   siteId: string,
   refs: { ids: readonly string[]; storageKeys: readonly string[] },
 ) {
-  const rows = await siteAssetsAmong(organizationId, siteId, refs)
+  if (refs.ids.length === 0 && refs.storageKeys.length === 0)
+    return { rows: [], byId: new Map(), byStorageKey: new Map() }
+  const lookup = await loadAssetLookup(organizationId, refs)
+  // Content may name any key of the asset: current, original, or a retired
+  // WebP (those are known only when `refs` named them).
+  const keyed = new Map<string, Asset & AssetKeys>()
+  for (const row of lookup.byId.values())
+    keyed.set(row.id, { ...row, retiredStorageKeys: [] })
+  for (const [key, row] of lookup.byStorageKey) {
+    const item = keyed.get(row.id)
+    if (item && !storageKeysOf(row).includes(key))
+      item.retiredStorageKeys = [...(item.retiredStorageKeys ?? []), key]
+  }
+  const candidates = [...keyed.values()]
+  const shared = candidates.filter((row) => row.originSiteId !== siteId)
+  const granted = shared.length
+    ? await siteReferences(siteId, shared)
+    : { ids: new Set<string>(), storageKeys: new Set<string>() }
+  const rows: Asset[] = candidates
+    .filter(
+      (row) =>
+        row.originSiteId === siteId ||
+        granted.ids.has(row.id) ||
+        storageKeysOf(row).some((key) => granted.storageKeys.has(key)),
+    )
+    .map(({ retiredStorageKeys: _retired, ...row }) => row)
+  const visible = new Set(rows.map((row) => row.id))
   return {
+    rows,
     byId: new Map(rows.map((row) => [row.id, row])),
-    byStorageKey: new Map(rows.map((row) => [row.storageKey, row])),
+    byStorageKey: new Map(
+      [...lookup.byStorageKey].filter(([, row]) => visible.has(row.id)),
+    ),
   }
 }

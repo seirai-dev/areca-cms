@@ -50,6 +50,7 @@ const snapshot: MetricsSnapshot = {
     mail: 4,
     notifications: null,
     maintenance: 5,
+    images: 1,
   },
   readiness,
   uptimeSeconds: 100,

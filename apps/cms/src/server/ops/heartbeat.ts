@@ -15,6 +15,7 @@ export type LoopName =
   | 'mail'
   | 'notifications'
   | 'maintenance'
+  | 'images'
 
 /** How often each loop is due to run. Readiness allows 5× this before degrading. */
 export const LOOP_INTERVAL_SECONDS: Record<LoopName, number> = {
@@ -25,6 +26,7 @@ export const LOOP_INTERVAL_SECONDS: Record<LoopName, number> = {
   mail: 5,
   notifications: 5,
   maintenance: 60 * 60,
+  images: 3,
 }
 
 export const STALE_LOOP_MULTIPLIER = 5

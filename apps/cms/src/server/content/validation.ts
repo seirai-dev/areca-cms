@@ -2,12 +2,13 @@ import {
   richTextAssetRefs,
   richTextAssetsAuthorizedFrom,
 } from '#/server/assets/richtext-ownership'
-import { and, eq, inArray, or } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from '#/lib/zod'
 
 import { db } from '#/db'
 import type { DbReader } from '#/db'
 import { asset, collection, entry } from '#/db/schema'
+import { assetsByAnyKey } from '#/server/assets/asset-key-lookup'
 import {
   ENTRY_DATA_MAX_BYTES,
   ID_MAX_LENGTH,
@@ -606,19 +607,29 @@ export async function validateContentOwnership(
 
   const ownedIds = new Set<string>()
   const ownedKeys = new Map<string, unknown>()
-  if (assetIds.size > 0 || storageKeys.size > 0) {
-    const matches = []
-    if (assetIds.size > 0) matches.push(inArray(asset.id, [...assetIds]))
-    if (storageKeys.size > 0)
-      matches.push(inArray(asset.storageKey, [...storageKeys]))
+  if (assetIds.size > 0) {
     const rows = await connection
-      .select({ id: asset.id, storageKey: asset.storageKey })
+      .select({ id: asset.id })
       .from(asset)
-      .where(and(eq(asset.organizationId, organizationId), or(...matches)))
-    for (const row of rows) {
-      ownedIds.add(row.id)
-      ownedKeys.set(row.storageKey, true)
-    }
+      .where(
+        and(
+          eq(asset.organizationId, organizationId),
+          inArray(asset.id, [...assetIds]),
+        ),
+      )
+    for (const row of rows) ownedIds.add(row.id)
+  }
+  if (storageKeys.size > 0) {
+    // A rich-text image may still name the asset's original or a retired WebP
+    // (an editor tab opened before the optimizer swapped the file).
+    const matches = await assetsByAnyKey(
+      organizationId,
+      [...storageKeys],
+      async (ids) => ids.map((id) => ({ id })),
+      connection,
+    )
+    for (const { keys } of matches)
+      for (const key of keys) ownedKeys.set(key, true)
   }
   const references = new Set<string>()
   if (referenceIds.size > 0) {

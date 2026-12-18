@@ -1,10 +1,8 @@
-import { eq } from 'drizzle-orm'
-
 import { getStorage } from '#/adapters'
 import { isValidLogicalKey } from '#/adapters/storage/s3-namespace.mjs'
-import { db } from '#/db'
-import { asset } from '#/db/schema'
 import { createLogger } from '#/server/log'
+
+import { assetOwningKey } from './asset-key-lookup'
 
 import {
   derivedImage,
@@ -71,14 +69,9 @@ export async function streamAssetThumbnail(
   const format = thumbnailFormat(accept)
   if (!format) return original(storageKey)
   // A stored thumbnail is served only while its asset exists, so one that
-  // outlived a delete is never public.
-  const row = (
-    await db
-      .select({ mimeType: asset.mimeType, width: asset.width })
-      .from(asset)
-      .where(eq(asset.storageKey, storageKey))
-      .limit(1)
-  ).at(0)
+  // outlived a delete is never public. Old keys (the original, a retired
+  // WebP) keep their thumbnails while the asset exists.
+  const row = await assetOwningKey(storageKey)
   if (
     !row ||
     !THUMBNAIL_SOURCES.has(row.mimeType) ||
