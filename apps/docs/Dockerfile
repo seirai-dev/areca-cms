@@ -2,10 +2,10 @@
 # Standalone, read-only docs site. Build from the repository root:
 #   docker build -f apps/docs/Dockerfile -t areca-docs .
 # The SDK manifest is also needed to validate documented install versions.
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 
 FROM node:${NODE_VERSION}-alpine AS build
-ARG PNPM_VERSION=12.8.1
+ARG PNPM_VERSION=12.30.0
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 RUN npm install --global pnpm@${PNPM_VERSION}
