@@ -1,0 +1,91 @@
+---
+title: Image optimizer
+description: What the image optimizer changes, what editors see, when live sites change, and how to run, pause, restore and opt a client out.
+---
+
+The **image optimizer** makes the images in every client's Library smaller, so pages load faster. It converts JPEG, PNG and WebP images to WebP, scales very large images down, and removes hidden data such as camera details and GPS location. The images look the same to visitors.
+
+Only agency admins can open **Agency › Image optimizer**.
+
+## What gets optimized
+
+- **JPEG, PNG and WebP images.** Each one is converted to WebP. Images wider or taller than the **Longest edge** setting (1920 pixels by default) are scaled down to fit.
+- An image keeps its new file only when that file is smaller. Otherwise it stays as it was, and History shows **Already as small as it gets**.
+- **GIF, SVG, PDF and animated images are never changed.**
+
+New uploads are optimized a moment after they arrive, when **Optimize uploads** is on. Images that were already in the Library are optimized by a **run**. See [Start a run](#start-a-run).
+
+## Originals are always kept
+
+The optimizer never deletes an original file. The Library keeps it next to the optimized version, so older releases, rollbacks and links to the old file keep working. You can go back to the original at any time. See [Restore an original](#restore-an-original).
+
+## What editors see
+
+Editors don't need to do anything. They can use an image as soon as it is uploaded. While it is being optimized, its tile in the Library and in the image picker shows **Optimizing**. Afterwards, the image's details show **Optimized**.
+
+The image keeps its place in every entry, field and page. Editors don't see sizes, percentages or errors. Optimizing an image doesn't change an entry's status, add a revision or create a pending change.
+
+## When live sites change
+
+A live site starts using the smaller images **the next time it goes live**. The optimizer never starts a go live by itself. The Overview tab shows how many sites still serve original files until their next go live.
+
+## The Overview tab
+
+- **Space saved**: how much smaller the Library is now, across all clients. The bar shows the original size as its full width. The solid part is what the sites serve now, and the striped part is what was removed.
+- **Running now** and **Waiting**: the images being optimized right now, and how many wait in each lane. **Upload** is for new uploads, **Library** is for runs. Uploads always go first.
+- **By client**: one bar per client, with how many images are optimized, how many are left and how much space was saved.
+
+The page updates by itself while images are being optimized.
+
+## Start a run
+
+1. Press **Run optimizer**.
+2. Under **Which images**, choose **All clients**, **Choose clients** or **Choose sites**. A site includes the images its content uses and the images uploaded from it.
+3. Choose what to do:
+   - **Optimize new images** (default): only images that were never optimized.
+   - **Re-optimize from originals**: re-encodes every image from its original with the current settings and replaces the previous version. Use this after you change the settings.
+4. Press **Start run**. A message says how many images were queued, or **Nothing to optimize** when every image is already done.
+
+To stop a run, press **Cancel run** on the Overview tab. Images still waiting leave the queue. Images being optimized right now finish.
+
+## The Queue tab
+
+The Queue tab lists the images being optimized and the ones waiting, with a filter for each lane. You can:
+
+- **Cancel** one waiting image.
+- **Pause library lane** to hold the runs. New uploads are still optimized. Press **Resume library lane** to continue.
+
+When optimizing an image fails, it is tried again after 1, 5 and 15 minutes. While it waits, the queue shows when it tries again.
+
+## The History tab
+
+History lists every finished image with its size and dimensions before and after, and how much smaller it got. Filter it by result and by client. Finished images stay in History for 90 days.
+
+- **Failed** images show what went wrong. Press **Retry** to try again, or **Dismiss** to remove the image from History. The image keeps its original file.
+- Below the images, **Runs** lists past runs with what they did and how many images they handled.
+
+## Restore an original
+
+On an optimized image in History, press **Restore original** and confirm. The image goes back to its original file everywhere it is used, and it won't be optimized again, also not by future runs. Live sites change at their next go live.
+
+## Turn optimizing off for a client
+
+Some clients need their files exactly as they uploaded them. Open the client, go to **Settings**, and turn on **Do not optimize images**.
+
+- New uploads of that client are not optimized, and runs skip the client. In the run dialog, the client is shown as **Not optimized (client setting)**.
+- Images of the client waiting in the queue are taken out.
+- When the client already has optimized images, you can also choose **Also restore originals** for them.
+
+Turning the setting off again doesn't optimize anything right away. Start a run to optimize the client's images. The change is recorded in the activity log.
+
+## Settings
+
+| Setting                                          | What it does                                                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| **Optimize uploads**                             | Optimizes new uploads automatically.                                                                 |
+| **Longest edge**                                 | Larger images are scaled down to this many pixels on their longest side (320 to 8192, default 1920). |
+| **Quality**                                      | WebP quality from 1 to 100 (default 80). Lower is smaller.                                           |
+| **Shrink smaller images**                        | Scales images that already fit by this percentage (0 to 50, default 0).                              |
+| **Uploads at once** / **Library images at once** | How many images each lane works on at once: 1 to 3 each, at most 4 together.                         |
+
+Settings apply to images optimized from now on. Images that are already optimized change only when you run **Re-optimize from originals**.
