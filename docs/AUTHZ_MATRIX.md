@@ -155,6 +155,22 @@ unchanged (each row carries a side-effect probe).
 | `pushToProductionFn` | `dev-env.ts` | `agency-fresh` | agency admin (MFA) with fresh session (step-up); pushes the selected plan items to production; refused when the plan hash is stale |
 | `copyEntryToProductionFn` | `dev-env.ts` | `agency-fresh` | agency admin (MFA) with fresh session (step-up); copies one dev entry or section to production as its draft; refused on a schema mismatch, on a production change since the last sync (unless `overwrite`), and on a scheduled production entry |
 | `getHomeActivityFn` | `home.ts` | `user` | any signed-in user |
+| `getImageOptimizerOverviewFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `listImageOptimizerQueueFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `listImageOptimizerHistoryFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `listImageOptimizationRunsFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `listImageOptimizerTargetsFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `getImageOptimizerSettingsFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `saveImageOptimizerSettingsFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `setImageOptimizerLibraryPausedFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `startImageOptimizationRunFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `cancelImageOptimizationRunFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `cancelImageJobFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `retryImageJobFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `dismissImageJobFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `restoreAssetOriginalFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `countClientOptimizedImagesFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
+| `setClientImageOptimizationFn` | `image-optimizer.ts` | `agency` | agency admin (MFA) |
 | `searchLinkTargetsFn` | `link-targets.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |
 | `linkTargetHeadingsFn` | `link-targets.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |
 | `checkLinkTargetsFn` | `link-targets.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |

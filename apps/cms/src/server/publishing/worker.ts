@@ -1,6 +1,10 @@
 import { env } from '#/env'
 import type { buildJob } from '#/db/schema'
 import { drainStorageObjectDeletions } from '#/server/assets/storage-cleanup'
+import {
+  pruneImageJobs,
+  sweepRetiredFiles,
+} from '#/server/image-optimizer/sweep'
 import { createImageJobRunner } from '#/server/image-optimizer/worker'
 import type { ImageJobRunner } from '#/server/image-optimizer/worker'
 import { cleanupOutbox, processOutbox } from '#/server/mail/outbox'
@@ -25,6 +29,7 @@ import { installShutdownHandlers } from './shutdown.ts'
 const logger = createLogger('worker')
 
 const MAIL_INTERVAL_MS = 5000
+const IMAGE_SWEEP_INTERVAL_MS = 5 * 60_000
 
 type WorkerState = {
   /** Every loop tick still running. Shutdown waits on these, bounded. */
@@ -137,6 +142,8 @@ export type WorkerLoopDeps = {
   mailCleanup?: () => Promise<unknown>
   /** Claims and starts image optimizer jobs, every interval. */
   images?: () => Promise<unknown>
+  /** Deletes retired optimizer WebPs nothing references, every 5 minutes. */
+  imageSweep?: () => Promise<unknown>
 }
 
 /**
@@ -149,6 +156,7 @@ export type WorkerLoopDeps = {
  * - cleanup: retries durable storage object deletions
  * - mail: sends due outbox emails; mailCleanup: prunes old outbox rows
  * - images: recovers, claims and starts image optimizer jobs
+ * - imageSweep: deletes retired optimizer WebPs nothing references
  */
 export function startWorkerLoops(
   deps: WorkerLoopDeps,
@@ -232,6 +240,12 @@ export function startWorkerLoops(
       intervalMs,
       'image optimizer tick failed',
     )()
+  if (deps.imageSweep)
+    loop(
+      track('cleanup', deps.imageSweep),
+      IMAGE_SWEEP_INTERVAL_MS,
+      'retired image sweep failed',
+    )
   if (deps.mailCleanup)
     loop(
       track('maintenance', deps.mailCleanup),
@@ -286,8 +300,10 @@ export function startWorker({
           cleanupNotifications(),
           runRetention(),
           autoRetryPausedJobs(),
+          pruneImageJobs(),
         ]),
       images: images.tick,
+      imageSweep: () => sweepRetiredFiles(undefined, { signal: abort.signal }),
     },
     { intervalMs },
   )

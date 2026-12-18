@@ -8,6 +8,7 @@ import { brandingRows } from './branding'
 import { contentRows } from './content'
 import { devEnvRows } from './dev-env'
 import { homeRows } from './home'
+import { imageOptimizerRows } from './image-optimizer'
 import { linkTargetsRows } from './link-targets'
 import { mailRows } from './mail'
 import { mcpKeysRows } from './mcp-keys'
@@ -36,6 +37,7 @@ export const MATRIX_SPECS = {
   content: contentRows,
   'dev-env': devEnvRows,
   home: homeRows,
+  'image-optimizer': imageOptimizerRows,
   'link-targets': linkTargetsRows,
   mail: mailRows,
   'mcp-keys': mcpKeysRows,
