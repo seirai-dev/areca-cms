@@ -2,7 +2,6 @@ import { eq, sql } from 'drizzle-orm'
 
 import { db } from '#/db'
 import {
-  asset,
   membership,
   organization,
   site,
@@ -10,8 +9,11 @@ import {
 } from '#/db/schema'
 import { m } from '#/paraglide/messages'
 import { assetExclusiveLock } from '#/server/assets/usage'
-import { drainStorageObjectDeletions } from '#/server/assets'
-import { derivedStorageKeys } from '#/server/assets/derived'
+import {
+  assetObjectKeys,
+  drainStorageObjectDeletions,
+  organizationAssetKeys,
+} from '#/server/assets'
 import { audit } from '#/server/audit'
 import { ConflictError, NotFoundError } from '#/server/content/errors'
 import { lockOrganizationForMutation } from './organization-lock'
@@ -135,7 +137,21 @@ export async function updateOrganization(
 }
 
 export async function deleteOrganization(id: string, actorId: string) {
+  // Fails fast without locks; the check is repeated under them.
+  const anySite = (
+    await db
+      .select({ id: site.id })
+      .from(site)
+      .where(eq(site.organizationId, id))
+      .limit(1)
+  ).at(0)
+  if (anySite) throw new ConflictError(m.server_cannot_delete_org_with_sites())
   await db.transaction(async (tx) => {
+    // The asset lock comes before the organization row here: uploads and
+    // optimizer swaps hold the asset lock while their inserts take a key-share
+    // lock on this row (foreign keys), so the reverse order could deadlock
+    // with them (see usage.ts, "Lock order").
+    await assetExclusiveLock(tx, id)
     const existing = await lockOrganizationForMutation(tx, id)
     const siteRow = (
       await tx
@@ -146,15 +162,8 @@ export async function deleteOrganization(id: string, actorId: string) {
     ).at(0)
     if (siteRow)
       throw new ConflictError(m.server_cannot_delete_org_with_sites())
-    await assetExclusiveLock(tx, id)
-    const objects = await tx
-      .select({ storageKey: asset.storageKey })
-      .from(asset)
-      .where(eq(asset.organizationId, id))
-    const keys = objects.flatMap(({ storageKey }) => [
-      storageKey,
-      ...derivedStorageKeys(storageKey),
-    ])
+    // Current, original and retired files of every asset, with thumbnails.
+    const keys = (await organizationAssetKeys(tx, id)).flatMap(assetObjectKeys)
     // Chunks stay below PostgreSQL's 65,535 bind-parameter limit.
     for (let i = 0; i < keys.length; i += 5000)
       await tx

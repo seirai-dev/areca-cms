@@ -27,6 +27,17 @@ import type { AssetKeys } from './asset-keys'
  * it before any entry row write, so lock order matches the dev-environment
  * ordering comments. A transaction that writes link-index rows takes the site's
  * link-index lock before this one (`lockSiteLinkIndex`, entry-link-index.ts).
+ *
+ * Lock order with the organization row: the development-environment paths
+ * lock the organization row (FOR NO KEY UPDATE) and then take the exclusive
+ * asset lock. Uploads and optimizer swaps hold the asset lock while inserts
+ * take KEY SHARE on the organization row through foreign keys, and the swap
+ * reads the client's opt-out FOR KEY SHARE; KEY SHARE does not conflict with
+ * NO KEY UPDATE, so those never wait on the dev-environment paths. Organization
+ * deletion locks the row FOR UPDATE, which conflicts with KEY SHARE, so it
+ * takes the exclusive asset lock first and the row second. It checks for
+ * sites before locking, so it never queues behind a dev-environment path (an
+ * organization with sites cannot be deleted anyway).
  */
 const assetLockKey = (organizationId: string) =>
   sql`hashtextextended(${`assets:${organizationId}`}, 0)`
