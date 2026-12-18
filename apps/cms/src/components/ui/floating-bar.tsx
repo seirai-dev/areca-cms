@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
 import * as motion from 'motion/react-m'
 

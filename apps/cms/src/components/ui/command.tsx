@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import { Command as CommandPrimitive } from 'cmdk'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { MagnifyingGlass } from '@phosphor-icons/react'

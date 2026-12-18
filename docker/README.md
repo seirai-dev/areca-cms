@@ -71,8 +71,8 @@ cd docker
 CMS_IMAGE=areca-cms:local docker compose up -d --wait
 ```
 
-The Dockerfile pins Node 24.24.0 (latest LTS) and pnpm 12.30.0 (latest stable as of
-2026-12-16). Override `NODE_VERSION` and `PNPM_VERSION` using `--build-arg` when
+The Dockerfile pins Node 24.24.0 (latest LTS) and pnpm 12.30.1 (latest stable as of
+2026-12-17). Override `NODE_VERSION` and `PNPM_VERSION` using `--build-arg` when
 upgrading. Dependencies use the frozen lockfile; only CMS files enter the build
 context. Dependency layers are reused across source changes. The runtime runs as
 `node` and contains Nitro's traced output, migrations, and a bundled startup script.
