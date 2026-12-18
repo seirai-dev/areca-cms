@@ -56,6 +56,10 @@ const SENTENCES: Partial<Record<string, Sentence>> = {
   'site.delete': (target) => m.activity_site_delete({ target }),
   'organization.create': (target) => m.activity_organization_create({ target }),
   'organization.update': (target) => m.activity_organization_update({ target }),
+  'organization.image_optimization_disabled': (target) =>
+    m.activity_organization_image_optimization_disabled({ target }),
+  'organization.image_optimization_enabled': (target) =>
+    m.activity_organization_image_optimization_enabled({ target }),
   'organization.dokploy_credentials_created': (target) =>
     m.activity_organization_dokploy_created({ target }),
   'organization.dokploy_credentials_updated': (target) =>
