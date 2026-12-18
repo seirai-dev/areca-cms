@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { queryKeys } from '#/lib/query-keys'
 import type { MediaAsset } from '#/features/editor/media-upload'
+import { optimizingRefetchInterval } from '#/features/library/optimizing-pill'
 import { errorMessage } from '#/lib/errors'
 import { m } from '#/paraglide/messages'
 import { deleteAssetFn, listAssetsFn, updateAssetFn } from '#/server/fn/assets'
@@ -79,6 +80,8 @@ export function useLibraryAssets(
       lastPage.length > LIBRARY_PAGE_SIZE
         ? lastOffset + LIBRARY_PAGE_SIZE
         : undefined,
+    refetchInterval: (current) =>
+      optimizingRefetchInterval(current.state.data?.pages.flat()),
   })
   const assets = React.useMemo(
     () =>

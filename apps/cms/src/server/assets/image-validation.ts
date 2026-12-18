@@ -8,7 +8,8 @@ const FORMATS: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
 }
-const MAX_IMAGE_PIXELS = 40_000_000
+/** Largest image decoded, in pixels. */
+export const MAX_IMAGE_PIXELS = 40_000_000
 
 /** Validate the bytes before assigning a browser-visible image content type. */
 export async function validateImageBytes(buffer: Buffer, mimeType: string) {

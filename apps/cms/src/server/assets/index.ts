@@ -7,6 +7,7 @@ import { db } from '#/db'
 import type { DbReader, Tx } from '#/db'
 import {
   asset,
+  assetRetiredFile,
   deletedContentArchive,
   entry,
   entryRevision,
@@ -19,6 +20,7 @@ import { m } from '#/paraglide/messages'
 import { NotFoundError } from '#/server/content/errors'
 import { AppError } from '#/server/http/app-error'
 import { audit } from '#/server/audit'
+import { enqueueUploadOptimization } from '#/server/image-optimizer/queue'
 
 import {
   assetAttachLock,
@@ -26,6 +28,9 @@ import {
   mayReferenceAssets,
   referencesAsset,
 } from './usage'
+import { assetOwningKey, assetsByAnyKey } from './asset-key-lookup'
+import { storageKeysOf } from './asset-keys'
+import type { AssetKeys } from './asset-keys'
 import { derivedStorageKeys } from './derived'
 import { AssetValidationError } from './errors'
 import { validateImageBytes } from './image-validation'
@@ -147,9 +152,10 @@ export async function uploadAsset(input: {
   const storageKey = `${input.organizationId}/${crypto.randomUUID()}.${ext}`
   const storage = getStorage()
   await beginObjectUpload(storageKey)
+  let saved: Asset
   try {
     await storage.put(storageKey, input.file.buffer, mimeType)
-    return await db.transaction(async (tx) => {
+    saved = await db.transaction(async (tx) => {
       await assetAttachLock(tx, input.organizationId)
       const row = (
         await tx
@@ -186,6 +192,11 @@ export async function uploadAsset(input: {
     }
     throw error
   }
+  // Every upload path ends here (Library, editor, AI upload links, external
+  // images). The original is in use at once; the optimizer swaps in a WebP
+  // later (docs/design/image-optimizer.md, D9).
+  const optimizationStatus = await enqueueUploadOptimization(saved)
+  return { ...saved, optimizationStatus }
 }
 
 export async function listAssets(
@@ -280,8 +291,24 @@ export async function updateAsset(
   })
 }
 
-async function retainedAssetUsage(tx: Tx, existing: Asset): Promise<number> {
-  const organizationId = existing.organizationId
+/** The asset with every key it is served under (asset-keys.ts). */
+async function withRetiredKeys(tx: Tx, row: Asset): Promise<Asset & AssetKeys> {
+  const retired = await tx
+    .select({ storageKey: assetRetiredFile.storageKey })
+    .from(assetRetiredFile)
+    .where(eq(assetRetiredFile.assetId, row.id))
+  return { ...row, retiredStorageKeys: retired.map((r) => r.storageKey) }
+}
+
+async function retainedAssetUsage(
+  tx: Tx,
+  target: Asset & AssetKeys,
+): Promise<number> {
+  const organizationId = target.organizationId
+  // Content may still name the original or a retired WebP: all are this asset.
+  const existing = target.retiredStorageKeys
+    ? target
+    : await withRetiredKeys(tx, target)
   const entries = await tx
     .select({
       draft: entry.draftData,
@@ -371,14 +398,18 @@ export async function deleteAsset(
         .where(and(eq(asset.id, id), eq(asset.organizationId, organizationId)))
     ).at(0)
     if (!existing) throw new NotFoundError(m.server_asset_not_found())
-    const usage = await retainedAssetUsage(tx, existing)
+    const keyed = await withRetiredKeys(tx, existing)
+    const usage = await retainedAssetUsage(tx, keyed)
     if (usage > 0) throw new AssetInUseError(usage)
+    // The current file, the original and any retired WebPs go with the asset
+    // (D6), each with its derived thumbnails.
+    const keys = storageKeysOf(keyed)
     await tx
       .insert(storageObjectDeletion)
       .values(
-        [existing.storageKey, ...derivedStorageKeys(existing.storageKey)].map(
-          (storageKey) => ({ storageKey }),
-        ),
+        keys
+          .flatMap((key) => [key, ...derivedStorageKeys(key)])
+          .map((storageKey) => ({ storageKey })),
       )
       .onConflictDoNothing()
     await tx.delete(asset).where(eq(asset.id, id))
@@ -462,7 +493,32 @@ export async function loadAssetLookup(
     }
   }
   await fetch(asset.id, [...new Set(refs.ids)])
-  await fetch(asset.storageKey, [...new Set(refs.storageKeys)])
+  const keys = [...new Set(refs.storageKeys)]
+  await fetch(asset.storageKey, keys)
+  // Content written before an optimization still names the original or a
+  // retired WebP. Those keys resolve to the same asset.
+  const older = keys.filter((key) => !lookup.byStorageKey.has(key))
+  for (let i = 0; i < older.length; i += LOOKUP_CHUNK) {
+    const matches = await assetsByAnyKey(
+      organizationId,
+      older.slice(i, i + LOOKUP_CHUNK),
+      (ids) =>
+        connection
+          .select()
+          .from(asset)
+          .where(
+            and(
+              eq(asset.organizationId, organizationId),
+              inArray(asset.id, ids),
+            ),
+          ),
+      connection,
+    )
+    for (const { row, keys: matched } of matches) {
+      lookup.byId.set(row.id, row)
+      for (const key of matched) lookup.byStorageKey.set(key, row)
+    }
+  }
   return lookup
 }
 
@@ -509,13 +565,8 @@ export async function streamAssetFile(storageKey: string): Promise<Response> {
     return new Response(m.server_not_found(), { status: 404 })
   }
 
-  const row = (
-    await db
-      .select({ mimeType: asset.mimeType })
-      .from(asset)
-      .where(eq(asset.storageKey, storageKey))
-      .limit(1)
-  ).at(0)
+  // The key may be the asset's current file, its original or a retired WebP.
+  const row = await assetOwningKey(storageKey)
 
   const contentType =
     realMediaType(row?.mimeType) ??

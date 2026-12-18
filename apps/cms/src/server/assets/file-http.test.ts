@@ -106,7 +106,8 @@ describe('public asset file GET', () => {
     expect(response.headers.get('Content-Type')).toBe('image/png')
     expect(await response.text()).toBe('image bytes')
     expect(mocks.get).toHaveBeenCalledWith('org/asset.png')
-    expect(mocks.select).toHaveBeenCalledOnce()
+    // No asset row: by current or original key, then by retired WebP key.
+    expect(mocks.select).toHaveBeenCalledTimes(2)
   })
 
   it('propagates real S3 adapter failures for valid keys', async () => {

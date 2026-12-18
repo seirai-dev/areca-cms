@@ -2,6 +2,9 @@ import { sql } from 'drizzle-orm'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { Tx } from '#/db'
 
+import { storageKeysOf } from './asset-keys'
+import type { AssetKeys } from './asset-keys'
+
 /*
  * Asset reference invariant (per organization): a committed reference to an
  * asset is only written by a transaction that validated the asset as present
@@ -42,33 +45,48 @@ export async function assetExclusiveLock(tx: Tx, organizationId: string) {
   )
 }
 
-/** Exact IDs and structured asset URLs, including legacy rich-text image src values. */
-export function referencesAsset(
+/**
+ * Exact IDs and structured asset URLs, including legacy rich-text image src
+ * values. Any key of the asset counts: current, original and retired
+ * (asset-keys.ts).
+ */
+export function referencesAsset(value: unknown, asset: AssetKeys): boolean {
+  return referencesAnyKey(value, asset.id, storageKeysOf(asset))
+}
+
+function referencesAnyKey(
   value: unknown,
-  asset: { id: string; storageKey: string },
+  id: string,
+  storageKeys: readonly string[],
 ): boolean {
   if (typeof value === 'string') {
-    if (value === asset.id || value === asset.storageKey) return true
-    // Cheap rejection before URL parsing. A URL can only resolve to this key's
-    // path if it still contains the key's final segment verbatim, or if URL
-    // parsing/decoding rewrote it (percent-escapes, backslashes, tab/newline).
-    const tail = asset.storageKey.slice(asset.storageKey.lastIndexOf('/') + 1)
-    if (!value.includes(tail) && !/[%\\\t\n\r]/.test(value)) return false
-    try {
-      const pathname = decodeURIComponent(
-        new URL(value, 'http://asset.local').pathname,
-      )
-      return pathname === `/api/assets/file/${asset.storageKey}`
-    } catch {
-      return false
-    }
+    if (value === id || storageKeys.includes(value)) return true
+    return storageKeys.some((key) => urlReferencesKey(value, key))
   }
   if (Array.isArray(value))
-    return value.some((item) => referencesAsset(item, asset))
+    return value.some((item) => referencesAnyKey(item, id, storageKeys))
   if (value && typeof value === 'object') {
-    return Object.values(value).some((item) => referencesAsset(item, asset))
+    return Object.values(value).some((item) =>
+      referencesAnyKey(item, id, storageKeys),
+    )
   }
   return false
+}
+
+function urlReferencesKey(value: string, storageKey: string): boolean {
+  // Cheap rejection before URL parsing. A URL can only resolve to this key's
+  // path if it still contains the key's final segment verbatim, or if URL
+  // parsing/decoding rewrote it (percent-escapes, backslashes, tab/newline).
+  const tail = storageKey.slice(storageKey.lastIndexOf('/') + 1)
+  if (!value.includes(tail) && !/[%\\\t\n\r]/.test(value)) return false
+  try {
+    const pathname = decodeURIComponent(
+      new URL(value, 'http://asset.local').pathname,
+    )
+    return pathname === `/api/assets/file/${storageKey}`
+  } catch {
+    return false
+  }
 }
 
 const SAFE_TOKEN = /^[A-Za-z0-9._-]+$/
@@ -93,21 +111,24 @@ function encodedChar(char: string): string {
  * caller must then keep every row.
  */
 export function assetReferencePattern(
-  assets: readonly { id: string; storageKey: string }[],
+  assets: readonly AssetKeys[],
 ): string | null {
   const alternatives: string[] = []
   for (const item of assets) {
-    const tail = item.storageKey.slice(item.storageKey.lastIndexOf('/') + 1)
-    if (!SAFE_TOKEN.test(tail) || !SAFE_TOKEN.test(item.id)) return null
+    if (!SAFE_TOKEN.test(item.id)) return null
     alternatives.push(item.id.replace(/[.]/g, '\\.'))
-    alternatives.push([...tail].map(encodedChar).join('(?:\\\\[tnr])*'))
+    for (const key of storageKeysOf(item)) {
+      const tail = key.slice(key.lastIndexOf('/') + 1)
+      if (!SAFE_TOKEN.test(tail)) return null
+      alternatives.push([...tail].map(encodedChar).join('(?:\\\\[tnr])*'))
+    }
   }
   return alternatives.length ? alternatives.join('|') : null
 }
 
 /** SQL filter from `assetReferencePattern`, over any of the given jsonb columns. */
 export function mayReferenceAssets(
-  assets: readonly { id: string; storageKey: string }[],
+  assets: readonly AssetKeys[],
   columns: (AnyColumn | SQL)[],
 ): SQL {
   const pattern = assetReferencePattern(assets)

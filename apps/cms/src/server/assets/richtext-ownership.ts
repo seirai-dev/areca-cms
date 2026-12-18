@@ -1,8 +1,8 @@
-import { and, eq } from 'drizzle-orm'
 import { db } from '#/db'
 import type { DbReader } from '#/db'
-import { asset } from '#/db/schema'
 import { RICHTEXT_MAX_NODES } from '#/lib/content-limits'
+
+import { assetOwningKey } from './asset-key-lookup'
 
 /** Legacy editor images store a URL; keep the same tenant boundary as image IDs. */
 export async function richTextAssetsAuthorized(
@@ -37,19 +37,12 @@ export async function richTextAssetsAuthorized(
       }
       const prefix = '/api/assets/file/'
       if (path.startsWith(prefix)) {
-        const row = (
-          await connection
-            .select({ id: asset.id })
-            .from(asset)
-            .where(
-              and(
-                eq(asset.organizationId, organizationId),
-                eq(asset.storageKey, path.slice(prefix.length)),
-              ),
-            )
-            .limit(1)
-        ).at(0)
-        if (!row) return false
+        // Current, original or retired key of one of the organization's assets.
+        const owner = await assetOwningKey(
+          path.slice(prefix.length),
+          connection,
+        )
+        if (owner?.organizationId !== organizationId) return false
       }
     }
     stack.push(node.content)

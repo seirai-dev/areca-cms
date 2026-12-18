@@ -1,11 +1,10 @@
-import { eq } from 'drizzle-orm'
 import sharp from 'sharp'
 
 import { getStorage } from '#/adapters'
-import { db } from '#/db'
-import { asset } from '#/db/schema'
 import { THUMBNAIL_WIDTHS } from '#/lib/content/utils'
 import { createLogger } from '#/server/log'
+
+import { assetOwningKey } from './asset-key-lookup'
 
 const log = createLogger('derived-image')
 
@@ -82,12 +81,7 @@ export async function readAll(
 }
 
 async function assetExists(storageKey: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: asset.id })
-    .from(asset)
-    .where(eq(asset.storageKey, storageKey))
-    .limit(1)
-  return rows.length > 0
+  return (await assetOwningKey(storageKey)) !== undefined
 }
 
 /**

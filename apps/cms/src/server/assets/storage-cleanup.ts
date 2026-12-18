@@ -137,11 +137,17 @@ export async function drainStorageObjectDeletions(
       if (!row) return null
       // A lost COMMIT response may have committed the upload. Never clean up
       // an object now owned by an asset or the current branding configuration.
+      // An optimized asset still owns its original (image optimizer, D6).
       const ownedAsset = (
         await tx
           .select({ id: asset.id })
           .from(asset)
-          .where(eq(asset.storageKey, row.storageKey))
+          .where(
+            or(
+              eq(asset.storageKey, row.storageKey),
+              eq(asset.originalStorageKey, row.storageKey),
+            ),
+          )
           .limit(1)
       ).at(0)
       const ownedBranding = (

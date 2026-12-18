@@ -1,6 +1,8 @@
 import { env } from '#/env'
 import type { buildJob } from '#/db/schema'
 import { drainStorageObjectDeletions } from '#/server/assets/storage-cleanup'
+import { createImageJobRunner } from '#/server/image-optimizer/worker'
+import type { ImageJobRunner } from '#/server/image-optimizer/worker'
 import { cleanupOutbox, processOutbox } from '#/server/mail/outbox'
 import { cleanupNotifications } from '#/server/notifications/notify'
 import { processPublicationEvents } from '#/server/notifications/publication-events'
@@ -32,6 +34,8 @@ type WorkerState = {
   /** Clears each loop's timer. */
   stops: Array<() => void>
   pool?: JobPool
+  /** Image optimizer jobs started by the `images` loop. */
+  images?: Pick<ImageJobRunner, 'drain' | 'inFlight'>
 }
 
 const g = globalThis as typeof globalThis & {
@@ -131,6 +135,8 @@ export type WorkerLoopDeps = {
   notificationEvents?: () => Promise<unknown>
   /** Deletes outbox rows past retention, hourly. */
   mailCleanup?: () => Promise<unknown>
+  /** Claims and starts image optimizer jobs, every interval. */
+  images?: () => Promise<unknown>
 }
 
 /**
@@ -142,6 +148,7 @@ export type WorkerLoopDeps = {
  * - scheduler: turns due scheduled entries into publications
  * - cleanup: retries durable storage object deletions
  * - mail: sends due outbox emails; mailCleanup: prunes old outbox rows
+ * - images: recovers, claims and starts image optimizer jobs
  */
 export function startWorkerLoops(
   deps: WorkerLoopDeps,
@@ -219,6 +226,12 @@ export function startWorkerLoops(
     )
   if (deps.mail)
     loop(track('mail', deps.mail), MAIL_INTERVAL_MS, 'mail outbox tick failed')
+  if (deps.images)
+    loop(
+      track('images', deps.images),
+      intervalMs,
+      'image optimizer tick failed',
+    )()
   if (deps.mailCleanup)
     loop(
       track('maintenance', deps.mailCleanup),
@@ -256,6 +269,7 @@ export function startWorker({
   })
   // Aborted only when the drain deadline passes. Loops check it between items.
   const abort = new AbortController()
+  const images = createImageJobRunner()
   const state = startWorkerLoops(
     {
       processJobs: workerPool.fill,
@@ -273,10 +287,12 @@ export function startWorker({
           runRetention(),
           autoRetryPausedJobs(),
         ]),
+      images: images.tick,
     },
     { intervalMs },
   )
   state.pool = workerPool
+  state.images = images
   state.abort = abort
   g.__arecaWorker = state
   installShutdownHandlers({
@@ -310,8 +326,9 @@ export async function drainWorkerState(
 ) {
   const settled = Promise.all([
     state.pool?.drain(drainTimeoutMs) ?? Promise.resolve(true),
+    state.images?.drain(drainTimeoutMs) ?? Promise.resolve(true),
     Promise.allSettled([...state.inFlight]),
-  ]).then(([poolDrained]) => poolDrained)
+  ]).then(([poolDrained, imagesDrained]) => poolDrained && imagesDrained)
   const outcome = await raceDeadline(settled, drainTimeoutMs)
   if (outcome === 'timeout') {
     state.abort?.abort()

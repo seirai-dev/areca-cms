@@ -6,7 +6,7 @@ import { Button } from '#/components/ui/button'
 import { ConfirmDialog } from '#/components/ui/confirm-dialog'
 import { CopyButton } from '#/components/ui/copy-button'
 import { SlideOver } from '#/components/ui/slide-over'
-import { CheckDraw } from '#/components/ui/status-pill'
+import { CheckDraw, StatusPill } from '#/components/ui/status-pill'
 import { Textarea } from '#/components/ui/textarea'
 import { Hint } from '#/components/ui/tooltip'
 import { absoluteTimeLabel, formatRelativeTime } from '#/lib/relative-time'
@@ -15,6 +15,7 @@ import {
   languageEndonym,
   nonMainLanguages,
 } from '#/lib/site-languages'
+import { isOptimizing } from '#/lib/image-optimizer'
 import type { SiteLanguages } from '#/lib/types'
 import { m } from '#/paraglide/messages'
 
@@ -341,6 +342,32 @@ function InfoRows({
   const size = formatBytes(asset.size)
   if (size) rows.push([m.library_info_size(), size])
   rows.push([m.library_info_type(), asset.mimeType])
+  if (asset.optimizationStatus === 'optimized') {
+    rows.push([
+      m.library_info_optimization(),
+      <StatusPill
+        tone="success"
+        icon="check"
+        variant="plain"
+        size="sm"
+        status="optimized"
+        label={m.library_optimized()}
+        data-testid="asset-optimized"
+      />,
+    ])
+  } else if (isOptimizing(asset.optimizationStatus)) {
+    rows.push([
+      m.library_info_optimization(),
+      <StatusPill
+        tone="neutral"
+        icon="spinner"
+        variant="plain"
+        size="sm"
+        status="optimizing"
+        label={m.media_optimizing()}
+      />,
+    ])
+  }
   if (asset.createdAt) {
     rows.push([
       m.library_info_uploaded(),

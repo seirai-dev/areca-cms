@@ -79,7 +79,8 @@ describe.skipIf(!hasDb)('entries', () => {
       expect(restored.draftData.title).toBe('Hello')
       expect(restored.status).toBe('published')
 
-      const scheduledAt = '2026-12-01T09:00:00+02:00'
+      // Always in the future, so the schedule is accepted whatever today is.
+      const scheduledAt = `${new Date().getUTCFullYear() + 1}-12-01T09:00:00+02:00`
       const scheduled = await scheduleEntry(
         created.id,
         scheduledAt,

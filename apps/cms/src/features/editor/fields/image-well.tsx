@@ -13,6 +13,8 @@ import { useAsset } from '#/features/collection/entry-cover'
 import { cn } from '#/lib/utils'
 import { m } from '#/paraglide/messages'
 
+import { OptimizingPill } from '#/features/library/optimizing-pill'
+
 import { MediaPickerDialog } from '../media-picker'
 import type { MediaAsset } from '../media-picker'
 
@@ -36,7 +38,9 @@ export function ImageWell({
 }) {
   const [open, setOpen] = React.useState(false)
   const assetId = typeof value === 'string' ? value : ''
-  const assetQuery = useAsset(assetId || undefined)
+  const assetQuery = useAsset(assetId || undefined, {
+    pollWhileOptimizing: true,
+  })
   const asset = (assetQuery.data ?? null) as MediaAsset | null
   const image = asset?.mimeType.startsWith('image/') ? asset : null
 
@@ -64,6 +68,7 @@ export function ImageWell({
                 <ImageSquare className="size-7" />
               </span>
             )}
+            <OptimizingPill status={asset?.optimizationStatus} />
           </button>
           <div className="flex min-w-0 items-center gap-2">
             <div className="grid min-w-0 flex-1">

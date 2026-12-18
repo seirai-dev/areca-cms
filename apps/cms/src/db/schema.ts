@@ -40,6 +40,16 @@ import type {
   NotificationPayload,
   NotificationRole,
 } from '../lib/notifications.ts'
+import type {
+  AssetOptimizationResult,
+  AssetOptimizationStatus,
+  ImageOptimizationJobStatus,
+  ImageOptimizationKind,
+  ImageOptimizationLane,
+  ImageOptimizationRunMode,
+  ImageOptimizationRunScope,
+  ImageOptimizationRunStatus,
+} from '../lib/image-optimizer.ts'
 
 const id = () =>
   text('id')
@@ -180,6 +190,10 @@ export const organization = pgTable('organization', {
   id: id(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
+  /** "Do not optimize images": uploads are not queued and runs skip the client. */
+  imageOptimizationDisabled: boolean('image_optimization_disabled')
+    .notNull()
+    .default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -579,6 +593,29 @@ export const asset = pgTable(
       .$type<Record<string, string>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
+    /*
+     * The uploaded file, once the optimizer has swapped in a WebP
+     * (docs/design/image-optimizer.md). Null until the first optimization,
+     * then set once and kept for as long as the asset exists.
+     */
+    originalStorageKey: text('original_storage_key'),
+    originalMimeType: text('original_mime_type'),
+    originalSize: integer('original_size'),
+    originalWidth: integer('original_width'),
+    originalHeight: integer('original_height'),
+    optimizationStatus: text('optimization_status')
+      .$type<AssetOptimizationStatus>()
+      .notNull()
+      .default('none'),
+    /** Restored by the agency: no run touches it again. */
+    optimizationKeepOriginal: boolean('optimization_keep_original')
+      .notNull()
+      .default(false),
+    optimizedAt: timestamptz('optimized_at'),
+    /** The last attempt: before and after size and dimensions, settings used. */
+    optimizationResult: jsonb(
+      'optimization_result',
+    ).$type<AssetOptimizationResult | null>(),
     createdBy: text('created_by').references(() => user.id, {
       onDelete: 'set null',
     }),
@@ -590,6 +627,10 @@ export const asset = pgTable(
       .where(sql`${t.sourceUrl} is not null`),
     // File requests and save checks look an asset up by its key.
     index('asset_storage_key_idx').on(t.storageKey),
+    // Old URLs keep resolving after an optimization swapped the key.
+    index('asset_original_storage_key_idx')
+      .on(t.originalStorageKey)
+      .where(sql`${t.originalStorageKey} is not null`),
     // The media library lists one organization's assets newest first.
     index('asset_organization_created_idx').on(
       t.organizationId,
@@ -1416,5 +1457,127 @@ export const mcpConnection = pgTable(
       'mcp_connection_scope_check',
       sql`${t.scope} in ('site', 'agency') and ((${t.scope} = 'site') = (${t.siteId} is not null))`,
     ),
+  ],
+)
+
+/**
+ * Instance-wide image optimizer settings. Singleton row `default`; a missing
+ * row means `IMAGE_OPTIMIZER_DEFAULTS`. Applies to new jobs only.
+ */
+export const imageOptimizerSettings = pgTable('image_optimizer_settings', {
+  id: text('id').primaryKey(),
+  uploadEnabled: boolean('upload_enabled').notNull().default(true),
+  maxEdge: integer('max_edge').notNull().default(1920),
+  quality: integer('quality').notNull().default(80),
+  smallScalePercent: integer('small_scale_percent').notNull().default(0),
+  uploadConcurrency: integer('upload_concurrency').notNull().default(1),
+  libraryConcurrency: integer('library_concurrency').notNull().default(2),
+  libraryPaused: boolean('library_paused').notNull().default(false),
+  updatedBy: text('updated_by').references(() => user.id, {
+    onDelete: 'set null',
+  }),
+  updatedAt: updatedAt(),
+})
+
+/** An agency-started library run: one scope, one mode, many jobs. */
+export const imageOptimizationRun = pgTable(
+  'image_optimization_run',
+  {
+    id: id(),
+    mode: text('mode').$type<ImageOptimizationRunMode>().notNull(),
+    scope: jsonb('scope').$type<ImageOptimizationRunScope>().notNull(),
+    status: text('status')
+      .$type<ImageOptimizationRunStatus>()
+      .notNull()
+      .default('active'),
+    createdBy: text('created_by').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+    finishedAt: timestamptz('finished_at'),
+  },
+  (t) => [index('image_optimization_run_created_idx').on(t.createdAt)],
+)
+
+/**
+ * One optimize, re-optimize or restore of one asset. The worker claims these
+ * per lane under a global concurrency limit (server/image-optimizer/worker.ts).
+ */
+export const imageOptimizationJob = pgTable(
+  'image_optimization_job',
+  {
+    id: id(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    runId: text('run_id').references(() => imageOptimizationRun.id, {
+      onDelete: 'set null',
+    }),
+    lane: text('lane').$type<ImageOptimizationLane>().notNull(),
+    kind: text('kind').$type<ImageOptimizationKind>().notNull(),
+    status: text('status')
+      .$type<ImageOptimizationJobStatus>()
+      .notNull()
+      .default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamptz('next_attempt_at').notNull().defaultNow(),
+    leaseUntil: timestamptz('lease_until'),
+    beforeSize: integer('before_size'),
+    afterSize: integer('after_size'),
+    beforeWidth: integer('before_width'),
+    beforeHeight: integer('before_height'),
+    afterWidth: integer('after_width'),
+    afterHeight: integer('after_height'),
+    error: text('error'),
+    /** Why a `skipped` job kept the file (`ImageOptimizationSkipReason`). */
+    skipReason: text('skip_reason'),
+    createdAt: createdAt(),
+    startedAt: timestamptz('started_at'),
+    finishedAt: timestamptz('finished_at'),
+  },
+  (t) => [
+    // At most one open job per asset: a second enqueue is a no-op.
+    uniqueIndex('image_optimization_job_open_asset_unique')
+      .on(t.assetId)
+      .where(sql`${t.status} in ('queued', 'running')`),
+    // The claim reads due queued jobs of one lane, oldest first.
+    index('image_optimization_job_claim_idx')
+      .on(t.lane, t.nextAttemptAt)
+      .where(sql`${t.status} = 'queued'`),
+    // Running counts and lease recovery read running jobs only.
+    index('image_optimization_job_running_idx')
+      .on(t.lane, t.leaseUntil)
+      .where(sql`${t.status} = 'running'`),
+    // History and pruning read finished jobs by age.
+    index('image_optimization_job_finished_idx').on(t.status, t.finishedAt),
+    index('image_optimization_job_run_idx').on(t.runId),
+    index('image_optimization_job_organization_idx').on(t.organizationId),
+  ],
+)
+
+/**
+ * A previous WebP of an asset, kept until no content references its key
+ * (D14). The sweep deletes it through `storage_object_deletion`.
+ */
+export const assetRetiredFile = pgTable(
+  'asset_retired_file',
+  {
+    id: id(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull().unique(),
+    retiredAt: timestamptz('retired_at').notNull().defaultNow(),
+    lastCheckedAt: timestamptz('last_checked_at'),
+  },
+  (t) => [
+    index('asset_retired_file_asset_idx').on(t.assetId),
+    index('asset_retired_file_checked_idx').on(t.lastCheckedAt),
   ],
 )
