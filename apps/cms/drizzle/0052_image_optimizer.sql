@@ -26,6 +26,7 @@ CREATE TABLE "image_optimization_job" (
 	"after_width" integer,
 	"after_height" integer,
 	"error" text,
+	"skip_reason" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"started_at" timestamp with time zone,
 	"finished_at" timestamp with time zone

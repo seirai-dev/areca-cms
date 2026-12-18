@@ -1532,6 +1532,8 @@ export const imageOptimizationJob = pgTable(
     afterWidth: integer('after_width'),
     afterHeight: integer('after_height'),
     error: text('error'),
+    /** Why a `skipped` job kept the file (`ImageOptimizationSkipReason`). */
+    skipReason: text('skip_reason'),
     createdAt: createdAt(),
     startedAt: timestamptz('started_at'),
     finishedAt: timestamptz('finished_at'),
