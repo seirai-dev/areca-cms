@@ -12,7 +12,7 @@ import { audit, auditAutosave } from '#/server/audit'
 import { lockSiteLinkIndex, syncEntryLinkIndex } from './entry-link-index.ts'
 import { ConflictError, NotFoundError, ValidationError } from './errors.ts'
 import type { SiteCore } from './site-core.ts'
-import { validateContentOwnership } from './validation.ts'
+import { checkContentOwnership } from './validation.ts'
 
 /**
  * The commit path every entry writer shares: one transaction that takes the
@@ -132,21 +132,26 @@ export async function recordEntryChange(
   )
 }
 
-/** Throws unless every asset and reference in `data` belongs to the site. */
+/**
+ * Throws unless every asset and reference in `data` belongs to the site.
+ * Returns `data` with its rich-text asset URLs canonical
+ * (`checkContentOwnership`): store that.
+ */
 export async function assertContentOwnership(
   tx: Tx,
   site: SiteCore,
   fields: Field[],
   data: EntryData,
-) {
-  const errors = await validateContentOwnership(
+): Promise<EntryData> {
+  const checked = await checkContentOwnership(
     site.id,
     site.organizationId,
     fields,
     data,
     tx,
   )
-  if (errors.length) throw new ValidationError(errors)
+  if (checked.errors.length) throw new ValidationError(checked.errors)
+  return checked.data
 }
 
 /**

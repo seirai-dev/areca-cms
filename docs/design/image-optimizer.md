@@ -24,7 +24,7 @@ one agency screen.
 | D1 | Encode with sharp: WebP, `quality` 80 (setting), `lossless: false`, `withoutEnlargement: true`. Resize only when the longest edge is over `maxEdge` (default 1920). A "scale small images by N%" setting exists and defaults to 0. |
 | D2 | Apply EXIF orientation (`.rotate()`), convert to sRGB, strip all other metadata (GPS, camera). Keep alpha. |
 | D3 | Try every JPEG, PNG and WebP whatever its size. Keep the result only when it is **strictly smaller** than the input; otherwise the job ends as `skipped` ("Already optimal") and the asset keeps its file. |
-| D4 | Never touch GIF, SVG, PDF, or animated input (`pages > 1` from sharp metadata, e.g. animated WebP/APNG). These end as `skipped` without encoding. |
+| D4 | Never touch GIF, SVG, PDF, or animated input (`pages > 1` from sharp metadata for animated WebP; an `acTL` chunk before the first `IDAT` for APNG, which sharp reads as one page). These end as `skipped` without encoding. |
 | D5 | The optimized file is written under a **new key** `<org>/<uuid>.webp`. Keys are served `immutable` for a year, so bytes under an existing key are never replaced. |
 | D6 | **Originals are kept forever.** The asset row points at the WebP and remembers the original in `original_*` columns. The original object is never deleted while the asset exists, so every old URL (older publications, rollbacks, hot links) keeps working. Deleting the asset deletes the original, the current file and any retired WebPs. |
 | D7 | The asset id never changes, so image fields, `seo.ogImage` and globals need no rewrite. Rich-text image `src` values contain the storage key, so they are rewritten **silently in place**: `entry.draftData`, `publishedData`, `scheduledData`, global data, `entryRevision.data` and archived content. No new revision, no status change, no `updatedAt` bump, nothing in pending changes, no activity entry. Publications (snapshots) are never rewritten. |
@@ -73,7 +73,8 @@ New tables:
   (`optimize | reoptimize | restore`), `status`
   (`queued | running | done | skipped | failed | cancelled`), `attempts`,
   `next_attempt_at`, `lease_until`, `before_size`, `after_size`, before/after
-  width and height, `error`, `created_at`, `started_at`, `finished_at`.
+  width and height, `error`, `skip_reason` (why a `skipped` job kept the file),
+  `created_at`, `started_at`, `finished_at`.
   A partial unique index allows at most one `queued`/`running` job per asset.
 - `asset_retired_file`: `id`, `asset_id` (FK cascade), `organization_id`,
   `storage_key`, `retired_at`, `last_checked_at`. A row per previous WebP
@@ -93,14 +94,19 @@ Uses the same sharp safety limits as `image-validation.ts` (`limitInputPixels`,
 1. Write the new object (`beginObjectUpload` / `put` / `completeObjectUpload`
    pattern from `uploadAsset`). Restore writes nothing: it targets the original key.
 2. One transaction: `assetExclusiveLock(tx, org)` first (it excludes every
-   attacher, so no save adds a reference to the old key mid-rewrite), reload the
+   attacher, so no save adds a reference to the old key mid-rewrite). A worker
+   swap then locks its job row and abandons the swap (`stale`) unless its claim
+   still owns the job (`running`, same attempt). The organization row is read
+   FOR KEY SHARE; an encoded target for a client marked "Do not optimize" is
+   abandoned (`client_opted_out`). Reload the
    row, abort if the asset is gone or now `keep_original` (for optimize jobs);
    set `original_*` on first optimization; update `storage_key`, `mime_type`,
    `size`, `width`, `height`, `original_filename` (extension → `.webp`, or back
    to the original's on restore), status, result. Rewrite references (D7) by
    replacing the old key with the new key inside the jsonb text of rows of this
    organization that contain the old key. If the previous key was a WebP (not the
-   original), insert an `asset_retired_file` row.
+   original), insert an `asset_retired_file` row. A worker swap writes its
+   job's `done` row in the same transaction.
 3. On any failure after step 1, compensate the uploaded object
    (`compensateObjectUpload`).
 
@@ -116,6 +122,11 @@ The transaction must not write link-index rows (it only changes image `src`).
   thumbnails.
 - `referencesAsset` / `mayReferenceAssets` / `assetUsage` must treat the current
   key, the original key and retired keys as references to the same asset.
+- Entry and section saves store rich-text asset URLs canonical: an image `src`
+  or asset link `href` naming an asset by a percent-encoded key, its original
+  or a retired key is rewritten to `/api/assets/file/<current key>` under the
+  save's asset lock (`checkContentOwnership`), so stale editor tabs never put
+  old keys back and the sweep's literal key check sees every use.
 
 ## Worker
 

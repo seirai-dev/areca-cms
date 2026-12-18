@@ -220,7 +220,7 @@ const STATUS_PILL: Record<
 }
 
 function skipLabel(job: HistoryJob) {
-  switch (job.assetResult?.reason) {
+  switch (job.skipReason) {
     case 'not_smaller':
       return m.image_optimizer_skip_not_smaller()
     case 'animated':
@@ -229,6 +229,8 @@ function skipLabel(job: HistoryJob) {
       return m.image_optimizer_skip_unsupported()
     case 'no_original':
       return m.image_optimizer_skip_no_original()
+    case 'client_opted_out':
+      return m.image_optimizer_skip_client_opted_out()
     default:
       return m.image_optimizer_skip_generic()
   }

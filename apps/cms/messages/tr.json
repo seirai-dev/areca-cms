@@ -1912,6 +1912,7 @@
   "image_optimizer_sites_originals_other": "{count} site bir sonraki yayına alınana kadar orijinal dosyaları sunuyor",
   "image_optimizer_size_change": "Önce {before}, sonra {after}",
   "image_optimizer_skip_animated": "Hareketli görsel, olduğu gibi bırakıldı",
+  "image_optimizer_skip_client_opted_out": "Optimize edilmiyor (müşteri ayarı)",
   "image_optimizer_skip_generic": "Mevcut dosya korundu",
   "image_optimizer_skip_no_original": "Orijinal dosya bulunamadı",
   "image_optimizer_skip_not_smaller": "Zaten olabildiğince küçük",

@@ -16,7 +16,7 @@ import {
 } from '#/lib/image-optimizer'
 import type { SiteEnvironment } from '#/lib/types'
 import type {
-  AssetOptimizationResult,
+  ImageOptimizationSkipReason,
   ImageJobErrorCode,
   ImageOptimizationJobStatus,
   ImageOptimizationKind,
@@ -373,8 +373,8 @@ export type FinishedImageJob = JobAsset & {
   error: string | null
   errorCode: ImageJobErrorCode | null
   finishedAt: string | null
-  /** The asset's last result (skip reason, settings used). */
-  assetResult: AssetOptimizationResult | null
+  /** Why this job kept the file, when it was `skipped`. */
+  skipReason: ImageOptimizationSkipReason | null
   /** "Restore original" applies: the asset serves an optimizer WebP now (D15). */
   canRestore: boolean
   /** "Retry" and "Dismiss" apply. */
@@ -418,7 +418,7 @@ export async function listImageJobHistory(input: {
         afterHeight: imageOptimizationJob.afterHeight,
         error: imageOptimizationJob.error,
         finishedAt: imageOptimizationJob.finishedAt,
-        assetResult: asset.optimizationResult,
+        skipReason: imageOptimizationJob.skipReason,
         canRestore: sql<boolean>`${IS_OPTIMIZED} and not ${asset.optimizationKeepOriginal}`,
         ...jobAssetColumns,
       })
@@ -456,7 +456,7 @@ export async function listImageJobHistory(input: {
       error: row.error,
       errorCode: imageJobErrorCode(row.error),
       finishedAt: iso(row.finishedAt),
-      assetResult: row.assetResult,
+      skipReason: row.skipReason as ImageOptimizationSkipReason | null,
       canRestore: Boolean(row.canRestore),
       canRetry: row.status === 'failed',
     })),

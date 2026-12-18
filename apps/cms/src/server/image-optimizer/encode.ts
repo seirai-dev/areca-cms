@@ -28,6 +28,28 @@ function uprightSize(meta: Metadata) {
     : { width, height }
 }
 
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+
+/**
+ * An APNG declares its animation in an `acTL` chunk before the first `IDAT`.
+ * sharp (libvips) reads only the default image of an APNG and reports one
+ * page, so the chunk walk is what keeps animated PNGs untouched (D4).
+ */
+export function isAnimatedPng(input: Buffer): boolean {
+  if (input.length < 8 || !input.subarray(0, 8).equals(PNG_SIGNATURE))
+    return false
+  let offset = 8
+  // Each chunk: 4-byte length, 4-byte type, data, 4-byte CRC.
+  while (offset + 8 <= input.length) {
+    const length = input.readUInt32BE(offset)
+    const type = input.toString('latin1', offset + 4, offset + 8)
+    if (type === 'acTL') return true
+    if (type === 'IDAT' || type === 'IEND') return false
+    offset += 12 + length
+  }
+  return false
+}
+
 /**
  * The size to encode at: the longest edge brought down to `maxEdge`, or, for
  * an image already at or under it, shrunk by `smallScalePercent`. Null keeps
@@ -53,7 +75,8 @@ function targetSize(
 /**
  * Re-encodes one image as WebP (docs/design/image-optimizer.md, D1–D4):
  * upright per EXIF, sRGB, no other metadata, alpha kept, resized only when
- * too large. Returns `skipped` when the input is not a still JPEG, PNG or WebP,
+ * too large. Returns `skipped` when the input is not a still JPEG, PNG or WebP
+ * (APNG included),
  * or when the result is not strictly smaller than the input. Pure: no storage
  * or database access.
  */
@@ -68,7 +91,8 @@ export async function optimizeImage(
   const meta = await sharp(input, { ...options, animated: true }).metadata()
   if (!ENCODABLE.has(meta.format))
     return { kind: 'skipped', reason: 'unsupported_type' }
-  if ((meta.pages ?? 1) > 1) return { kind: 'skipped', reason: 'animated' }
+  if ((meta.pages ?? 1) > 1 || (meta.format === 'png' && isAnimatedPng(input)))
+    return { kind: 'skipped', reason: 'animated' }
   if (!meta.width || !meta.height)
     return { kind: 'skipped', reason: 'unsupported_type' }
 

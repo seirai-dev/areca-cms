@@ -10,6 +10,8 @@ import {
   deletedContentArchive,
   entry,
   entryRevision,
+  imageOptimizationJob,
+  organization,
   site,
 } from '#/db/schema'
 import type { AssetOptimizationResult } from '#/lib/image-optimizer'
@@ -40,6 +42,14 @@ export type SwapInput = {
   result: AssetOptimizationResult
   /** Optimize and re-optimize leave a restored asset alone (D15). */
   skipIfKeepOriginal: boolean
+  /**
+   * The worker claim running this swap (`ownedBy` in worker.ts). The swap
+   * commits only while that claim still owns the job (`running`, same
+   * attempt), and marks the job `done` in the same transaction, so a claim
+   * whose lease was lost can never swap a file after another claim took the
+   * job over. Leave out for swaps outside the queue (an agency restore).
+   */
+  job?: { id: string; attempts: number }
 }
 
 export type SwapOutcome =
@@ -56,8 +66,10 @@ export type SwapOutcome =
   | { status: 'gone' }
   /** The asset was restored to its original meanwhile. */
   | { status: 'kept_original' }
-  /** The asset's file changed since the job read it. */
+  /** The asset's file changed since the job read it, or the job's claim was lost. */
   | { status: 'stale' }
+  /** Encoded target: the client is marked "Do not optimize" now (D16). */
+  | { status: 'opted_out' }
   /** Restore: there is no original to go back to, or it is already in use. */
   | { status: 'no_original' }
 
@@ -80,10 +92,11 @@ function extensionOf(storageKey: string) {
  *    nothing: it points the asset back at its original key.
  * 2. One transaction, under the organization's exclusive asset lock (it
  *    excludes every attacher, so no save adds a reference to the old key
- *    mid-rewrite): reload the row, remember the original on the first
- *    optimization, point the row at the new file, rewrite references to the
- *    old key in place (D7) and retire the previous WebP when it was not the
- *    original (D14).
+ *    mid-rewrite): check the worker still owns the job, check the client is
+ *    not opted out (encoded targets), reload the row, remember the original
+ *    on the first optimization, point the row at the new file, rewrite
+ *    references to the old key in place (D7), retire the previous WebP when
+ *    it was not the original (D14) and mark the worker's job `done`.
  * 3. When the new object ends up unused (any failure or abandoned swap), its
  *    upload is compensated.
  *
@@ -128,7 +141,39 @@ async function commitSwap(
   input: SwapInput,
   newKey: string | null,
 ): Promise<SwapOutcome> {
+  // Lock order: the asset lock, the job, the organization row, the asset row.
   await assetExclusiveLock(tx, input.organizationId)
+  if (input.job) {
+    const job = (
+      await tx
+        .select({
+          status: imageOptimizationJob.status,
+          attempts: imageOptimizationJob.attempts,
+        })
+        .from(imageOptimizationJob)
+        .where(eq(imageOptimizationJob.id, input.job.id))
+        .for('update')
+    ).at(0)
+    if (job?.status !== 'running' || job.attempts !== input.job.attempts)
+      return { status: 'stale' }
+  }
+  // KEY SHARE, not SHARE: it waits for the opt-out switch (which locks the
+  // row FOR UPDATE) and for organization deletion, but not for the
+  // development-environment paths, which hold the row FOR NO KEY UPDATE and
+  // then wait for the asset lock this transaction holds (usage.ts, "Lock
+  // order with the organization row"). Every target takes it, so the job and
+  // retired-file writes below never take their first organization lock late.
+  const client = (
+    await tx
+      .select({ disabled: organization.imageOptimizationDisabled })
+      .from(organization)
+      .where(eq(organization.id, input.organizationId))
+      .for('key share')
+  ).at(0)
+  if (!client) return { status: 'gone' }
+  // A restore still runs for an opted-out client: that is what D16 offers.
+  if (input.target.kind === 'encoded' && client.disabled)
+    return { status: 'opted_out' }
   const row = (
     await tx
       .select()
@@ -226,6 +271,25 @@ async function commitSwap(
         eq(assetRetiredFile.storageKey, nextKey),
       ),
     )
+  if (input.job) {
+    const { before, after } = input.result
+    await tx
+      .update(imageOptimizationJob)
+      .set({
+        status: 'done',
+        leaseUntil: null,
+        finishedAt: sql`now()`,
+        error: null,
+        skipReason: null,
+        beforeSize: before.size,
+        beforeWidth: before.width,
+        beforeHeight: before.height,
+        afterSize: after?.size ?? null,
+        afterWidth: after?.width ?? null,
+        afterHeight: after?.height ?? null,
+      })
+      .where(eq(imageOptimizationJob.id, input.job.id))
+  }
   return {
     status: 'swapped',
     asset: updated,

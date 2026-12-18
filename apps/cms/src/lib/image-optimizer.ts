@@ -21,7 +21,12 @@ export type ImageOptimizationRunScope =
 
 /** Why a job kept the file it had (D3, D4). */
 export type ImageOptimizationSkipReason =
-  'not_smaller' | 'unsupported_type' | 'animated' | 'no_original'
+  | 'not_smaller'
+  | 'unsupported_type'
+  | 'animated'
+  | 'no_original'
+  /** The client was marked "Do not optimize" while the job ran (D16). */
+  | 'client_opted_out'
 
 /** The settings an encode uses (D1). */
 export type ImageEncodeSettings = {

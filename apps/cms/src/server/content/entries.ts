@@ -120,7 +120,12 @@ export async function createEntry(input: {
     await assetAttachLock(tx, ctx.site.organizationId)
     await lockSlugClaims(tx, ctx.collection.id, claimedSlugs(slug, data))
     await assertUrlsAvailable(tx, ctx.collection.id, data, slug)
-    await assertContentOwnership(tx, ctx.site, ctx.collection.fields, data)
+    const stored = await assertContentOwnership(
+      tx,
+      ctx.site,
+      ctx.collection.fields,
+      data,
+    )
     const now = new Date()
     const created = (
       await tx
@@ -130,7 +135,7 @@ export async function createEntry(input: {
           collectionId: ctx.collection.id,
           slug,
           status: 'draft',
-          draftData: data,
+          draftData: stored,
           headingBaseline,
           createdBy: input.actorId,
           updatedBy: input.actorId,
@@ -148,7 +153,7 @@ export async function createEntry(input: {
       entryId: created.id,
       actorId: input.actorId,
       note: 'create',
-      data,
+      data: stored,
       auditMeta: { collectionKey: input.collectionKey, slug },
     })
     return {
@@ -223,13 +228,18 @@ export async function updateDraft(
       nextSlug && nextSlug !== ctx.entry.slug ? nextSlug : null,
       id,
     )
-    await assertContentOwnership(tx, ctx.site, ctx.collection.fields, data)
+    const stored = await assertContentOwnership(
+      tx,
+      ctx.site,
+      ctx.collection.fields,
+      data,
+    )
     const updated = await updateEntryRow(
       tx,
       id,
       {
         draftVersion: sql`${entry.draftVersion} + 1`,
-        draftData: data,
+        draftData: stored,
         ...(storedBaseline ? { headingBaseline: storedBaseline } : {}),
         slug: nextSlug ?? ctx.entry.slug,
         updatedBy: actorId,
@@ -245,7 +255,7 @@ export async function updateDraft(
       entryId: id,
       actorId,
       note: 'update',
-      data,
+      data: stored,
       autosave: !options.explicit,
     })
     return {

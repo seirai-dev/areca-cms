@@ -1,9 +1,11 @@
+import { deflateSync } from 'node:zlib'
+
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 
 import { IMAGE_OPTIMIZER_DEFAULTS } from '#/lib/image-optimizer'
 
-import { optimizeImage } from './encode'
+import { isAnimatedPng, optimizeImage } from './encode'
 
 const settings = {
   maxEdge: IMAGE_OPTIMIZER_DEFAULTS.maxEdge,
@@ -19,6 +21,60 @@ function noise(width: number, height: number, channels: 3 | 4) {
     for (let i = 3; i < pixels.length; i += 4) pixels[i] = (i / 4) % 2 ? 0 : 255
   }
   return sharp(pixels, { raw: { width, height, channels } })
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  return c >>> 0
+})
+
+function crc32(bytes: Buffer) {
+  let c = ~0
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 255] ^ (c >>> 8)
+  return ~c >>> 0
+}
+
+function u32(...values: number[]) {
+  const out = Buffer.alloc(values.length * 4)
+  values.forEach((value, i) => out.writeUInt32BE(value, i * 4))
+  return out
+}
+
+function pngChunk(type: string, data: Buffer) {
+  const typed = Buffer.concat([Buffer.from(type, 'latin1'), data])
+  return Buffer.concat([u32(data.length), typed, u32(crc32(typed))])
+}
+
+/**
+ * A hand-built two-frame APNG (red, then blue), 64 × 64 RGB. sharp reads
+ * only its default image and reports one page.
+ */
+function twoFrameApng() {
+  const size = 64
+  const frame = (r: number, g: number, b: number) => {
+    const row = Buffer.alloc(1 + size * 3)
+    for (let x = 0; x < size; x++) row.set([r, g, b], 1 + x * 3)
+    return deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))
+  }
+  const frameControl = (sequence: number) =>
+    Buffer.concat([
+      u32(sequence, size, size, 0, 0),
+      Buffer.from([0, 1, 0, 10, 0, 0]),
+    ])
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk(
+      'IHDR',
+      Buffer.concat([u32(size, size), Buffer.from([8, 2, 0, 0, 0])]),
+    ),
+    pngChunk('acTL', u32(2, 0)),
+    pngChunk('fcTL', frameControl(0)),
+    pngChunk('IDAT', frame(255, 0, 0)),
+    pngChunk('fcTL', frameControl(1)),
+    pngChunk('fdAT', Buffer.concat([u32(2), frame(0, 0, 255)])),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
 }
 
 describe('optimizeImage', () => {
@@ -91,6 +147,24 @@ describe('optimizeImage', () => {
       kind: 'skipped',
       reason: 'animated',
     })
+  })
+
+  it('never touches an animated PNG (APNG)', async () => {
+    const input = twoFrameApng()
+    // libvips sees one page: only the acTL chunk tells it is animated.
+    expect((await sharp(input, { animated: true }).metadata()).pages ?? 1).toBe(
+      1,
+    )
+    expect(isAnimatedPng(input)).toBe(true)
+    expect(await optimizeImage(input, settings)).toEqual({
+      kind: 'skipped',
+      reason: 'animated',
+    })
+  })
+
+  it('reads a still PNG as not animated', async () => {
+    expect(isAnimatedPng(await noise(40, 30, 3).png().toBuffer())).toBe(false)
+    expect(isAnimatedPng(Buffer.from('not a png'))).toBe(false)
   })
 
   it('applies EXIF orientation and strips metadata', async () => {

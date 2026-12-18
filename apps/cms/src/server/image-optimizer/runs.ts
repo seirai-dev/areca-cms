@@ -237,17 +237,23 @@ export async function cancelQueuedJobs(tx: Tx, where: SQL): Promise<number> {
     })
     .where(and(eq(imageOptimizationJob.status, 'queued'), where))
     .returning({ assetId: imageOptimizationJob.assetId })
-  if (cancelled.length > 0)
-    await tx
-      .update(asset)
-      .set({ optimizationStatus: restingStatus(STATUS_BEFORE_QUEUE) })
-      .where(
-        inArray(
-          asset.id,
-          cancelled.map((row) => row.assetId),
-        ),
-      )
+  await settleCancelledAssets(
+    tx,
+    cancelled.map((row) => row.assetId),
+  )
   return cancelled.length
+}
+
+/**
+ * After their jobs were cancelled, assets go back to what the last finished
+ * attempt left behind.
+ */
+export async function settleCancelledAssets(tx: Tx, assetIds: string[]) {
+  if (assetIds.length === 0) return
+  await tx
+    .update(asset)
+    .set({ optimizationStatus: restingStatus(STATUS_BEFORE_QUEUE) })
+    .where(inArray(asset.id, assetIds))
 }
 
 /**
