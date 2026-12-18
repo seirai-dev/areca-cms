@@ -18,6 +18,7 @@ import * as brandingFns from '#/server/fn/branding'
 import * as contentFns from '#/server/fn/content'
 import * as devEnvFns from '#/server/fn/dev-env'
 import * as homeFns from '#/server/fn/home'
+import * as imageOptimizerFns from '#/server/fn/image-optimizer'
 import * as linkTargetsFns from '#/server/fn/link-targets'
 import * as mailFns from '#/server/fn/mail'
 import * as mcpKeysFns from '#/server/fn/mcp-keys'
@@ -55,6 +56,7 @@ export const ALL_FN_MODULES = {
   content: contentFns,
   'dev-env': devEnvFns,
   home: homeFns,
+  'image-optimizer': imageOptimizerFns,
   'link-targets': linkTargetsFns,
   mail: mailFns,
   'mcp-keys': mcpKeysFns,
