@@ -17,6 +17,8 @@ import { createLogger, redactString } from '#/server/log'
 
 import { optimizeImage } from './encode'
 import { encodeSettings, getImageOptimizerSettings } from './settings'
+import { finishIdleRuns } from './runs'
+import { restingStatus } from './status'
 import { swapAssetFile } from './swap'
 
 const log = createLogger('image-optimizer')
@@ -190,10 +192,7 @@ function keepLease(job: ImageJob) {
   return () => clearInterval(timer)
 }
 
-/**
- * The asset's status once a job is over. An asset that already serves an
- * optimized file stays `optimized` whatever a later job did.
- */
+/** The asset's status once a job is over (see `restingStatus`). */
 async function settleAssetStatus(
   tx: Tx,
   assetId: string,
@@ -201,12 +200,7 @@ async function settleAssetStatus(
 ) {
   await tx
     .update(asset)
-    .set({
-      optimizationStatus: sql`case
-        when ${asset.originalStorageKey} is not null
-          and ${asset.storageKey} <> ${asset.originalStorageKey}
-        then 'optimized' else ${status} end`,
-    })
+    .set({ optimizationStatus: restingStatus(status) })
     .where(eq(asset.id, assetId))
 }
 
@@ -405,7 +399,10 @@ async function retryOrFail(job: ImageJob, error: unknown) {
 }
 
 export type ImageJobRunner = {
-  /** Recovers expired leases, claims free slots and starts those jobs without awaiting them. */
+  /**
+   * Recovers expired leases, closes finished runs, claims free slots and
+   * starts those jobs without awaiting them.
+   */
   tick: () => Promise<void>
   inFlight: () => number
   /** Stops claiming and waits (bounded) for running jobs. True if all finished. */
@@ -424,6 +421,8 @@ export function createImageJobRunner(): ImageJobRunner {
     async tick() {
       if (stopped) return
       await recoverExpiredImageJobs()
+      // A run is over once none of its jobs is queued or running.
+      await finishIdleRuns()
       const jobs = await claimImageJobs()
       for (const job of jobs) {
         const task: Promise<void> = processImageJob(job)

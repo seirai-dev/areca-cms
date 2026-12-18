@@ -70,3 +70,25 @@ export const OPTIMIZABLE_MIME_TYPES: ReadonlySet<string> = new Set([
 export function isOptimizing(status: string | null | undefined): boolean {
   return status === 'queued' || status === 'running'
 }
+
+/** What the agency settings form may store (D1, D10). */
+export const IMAGE_OPTIMIZER_LIMITS = {
+  maxEdge: { min: 320, max: 8192 },
+  quality: { min: 1, max: 100 },
+  smallScalePercent: { min: 0, max: 50 },
+  /** Per lane. */
+  concurrency: { min: 1, max: 3 },
+  /** Upload plus library lane. */
+  totalConcurrency: 4,
+} as const
+
+/** D19: finished jobs stay in History this long. Failed ones stay until handled. */
+export const IMAGE_JOB_HISTORY_DAYS = 90
+
+/** Job statuses History lists. */
+export const FINISHED_IMAGE_JOB_STATUSES = [
+  'done',
+  'skipped',
+  'failed',
+  'cancelled',
+] as const satisfies readonly ImageOptimizationJobStatus[]
