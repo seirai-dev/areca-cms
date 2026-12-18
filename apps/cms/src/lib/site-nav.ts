@@ -8,6 +8,7 @@ import {
   Gear,
   House,
   ImageSquare,
+  ImagesSquare,
   Palette,
   PlugsConnected,
   Pulse,
@@ -190,6 +191,7 @@ export type AgencyNavItem = {
     | 'branding'
     | 'ai'
     | 'mail'
+    | 'image-optimizer'
     | 'connect-ai'
   label: string
   icon: Icon
@@ -201,6 +203,7 @@ export type AgencyNavItem = {
     | '/agency/branding'
     | '/agency/ai'
     | '/agency/mail'
+    | '/agency/image-optimizer'
     | '/agency/connect-ai'
   exact?: boolean
   testId?: string
@@ -257,6 +260,13 @@ export function agencyNavItems(): AgencyNavItem[] {
       icon: EnvelopeSimple,
       to: '/agency/mail',
       testId: 'agency-mail-nav',
+    },
+    {
+      key: 'image-optimizer',
+      label: m.shell_nav_image_optimizer(),
+      icon: ImagesSquare,
+      to: '/agency/image-optimizer',
+      testId: 'agency-image-optimizer-nav',
     },
     {
       key: 'connect-ai',

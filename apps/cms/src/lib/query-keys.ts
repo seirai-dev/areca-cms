@@ -186,6 +186,20 @@ export const queryKeys = {
   aiModels: () => ['ai-models'] as const,
   aiAvailability: () => ['ai-availability'] as const,
 
+  // Image optimizer (agency). `imageOptimizer()` is the prefix of them all.
+  imageOptimizer: () => ['image-optimizer'] as const,
+  imageOptimizerOverview: () => ['image-optimizer', 'overview'] as const,
+  imageOptimizerQueue: (lane: string, page: number) =>
+    ['image-optimizer', 'queue', lane, page] as const,
+  imageOptimizerHistory: (status: string, clientId: string, page: number) =>
+    ['image-optimizer', 'history', status, clientId, page] as const,
+  imageOptimizerRuns: (page: number) =>
+    ['image-optimizer', 'runs', page] as const,
+  imageOptimizerTargets: () => ['image-optimizer', 'targets'] as const,
+  imageOptimizerSettings: () => ['image-optimizer', 'settings'] as const,
+  clientOptimizedImages: (organizationId: string) =>
+    ['image-optimizer', 'client-optimized', organizationId] as const,
+
   // Connect AI
   mcpKeys: (siteId: string) => ['connect-ai', 'keys', siteId] as const,
   mcpConnections: (siteId: string) =>
