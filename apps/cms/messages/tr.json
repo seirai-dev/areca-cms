@@ -3097,5 +3097,9 @@
   "account_email_change_taken": "Bu e-posta adresi başka bir hesapta kullanılıyor, bu yüzden değiştirilmedi.",
   "account_email_reauth_body": "Güvenliğin için e-posta adresini değiştirmek yakın zamanda oturum açmayı gerektirir. Yeniden oturum aç, doğrudan buraya döneceksin.",
   "activity_user_email_change_request": "e-posta adresini değiştirmek istedi",
-  "activity_user_email_change": "e-posta adresini değiştirdi"
+  "activity_user_email_change": "e-posta adresini değiştirdi",
+  "golive_force_cancel": "Zorla durdur",
+  "golive_force_cancel_title": "Bu derleme zorla durdurulsun mu?",
+  "golive_force_cancel_description": "Bir yayın takılı kaldığında bunu kullanın. Hemen durur ve yeniden yayına alabilirsiniz. Dağıtım barındırma sağlayıcınızda hâlâ sürüyorsa orada da durdurun.",
+  "golive_force_cancel_keep": "Devam etsin"
 }

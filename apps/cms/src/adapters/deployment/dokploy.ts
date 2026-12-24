@@ -295,7 +295,12 @@ export function createDokployAdapter(
       return found
     },
 
-    waitForCompletion(target, deploymentId, { timeoutMs, pollMs }, log) {
+    waitForCompletion(
+      target,
+      deploymentId,
+      { timeoutMs, pollMs, signal },
+      log,
+    ) {
       const { applicationId } = requireDokploy(target)
       return waitForDeployment({
         deploymentId,
@@ -306,9 +311,10 @@ export function createDokployAdapter(
           const status = app.deployments?.find(
             (item) => item.deploymentId === deploymentId,
           )?.status
+          // A deploy cancelled in Dokploy never finishes: it is a failure.
           return {
             state:
-              status === 'error'
+              status === 'error' || status === 'cancelled'
                 ? 'error'
                 : status === 'done'
                   ? 'done'
@@ -318,6 +324,7 @@ export function createDokployAdapter(
         },
         timeoutMs,
         pollMs,
+        signal,
         now,
         sleep: sleepBetweenPolls,
         isTransient: isDokployTransient,

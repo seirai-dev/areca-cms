@@ -3097,5 +3097,9 @@
   "account_email_change_taken": "Another account already uses that email address, so it wasn't changed.",
   "account_email_reauth_body": "For your security, changing your email address needs a recent sign-in. Sign in again and you'll come straight back here.",
   "activity_user_email_change_request": "asked to change their email address",
-  "activity_user_email_change": "changed their email address"
+  "activity_user_email_change": "changed their email address",
+  "golive_force_cancel": "Force stop",
+  "golive_force_cancel_title": "Force stop this build?",
+  "golive_force_cancel_description": "Use this when a release is stuck. It stops at once and you can go live again. If the deploy is still running at your hosting provider, stop it there too.",
+  "golive_force_cancel_keep": "Keep running"
 }

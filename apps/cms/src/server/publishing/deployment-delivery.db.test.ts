@@ -11,6 +11,7 @@ import type { Snapshot } from '#/lib/types'
 import { withTestSite } from '#/server/content/test-utils'
 import { getSitesSnapshotCurrent } from '#/routes/api/sites/snapshot/current'
 import {
+  forceCancelJob,
   processJob,
   reconcileDeploymentJob,
   recoverStaleJobs,
@@ -289,6 +290,61 @@ describe.skipIf(!process.env.DATABASE_URL)(
           status: 'failed',
           dispatchUncertain: true,
         })
+      }))
+
+    it('force cancels a running deploy: the worker cannot finish it and the site is unblocked', async () =>
+      withTestSite(async ({ site: s, actor }) => {
+        const { job, pub } = await queue(s.id)
+        let refused: unknown
+        await processJob(job, {
+          audit: noAudit,
+          adapter: {
+            ...createMockDeploymentAdapter(),
+            deploy: async () => ({ deploymentId: 'upstream-stuck' }),
+            waitForCompletion: async () => {
+              refused = await forceCancelJob({
+                jobId: job.id,
+                actorId: actor.id,
+              }).catch((error: unknown) => error)
+              await db
+                .update(user)
+                .set({ isAgencyAdmin: true })
+                .where(eq(user.id, actor.id))
+              await forceCancelJob({ jobId: job.id, actorId: actor.id })
+              // Upstream reports done after the cancel: it must not go live.
+              return 'done'
+            },
+          },
+        })
+        expect(String(refused)).toMatch(/Only agency admins/)
+        expect(await state(job.id)).toMatchObject({
+          status: 'cancelled',
+          dispatchUncertain: false,
+          leaseExpiresAt: null,
+        })
+        const [after] = await db
+          .select()
+          .from(publication)
+          .where(eq(publication.id, pub.id))
+        expect(after.status).toBe('failed')
+        await expect(
+          forceCancelJob({ jobId: job.id, actorId: actor.id }),
+        ).rejects.toThrow(/Only a running build/)
+        expect(
+          (
+            await db
+              .select()
+              .from(auditLog)
+              .where(eq(auditLog.action, 'build_job.cancelled'))
+          ).some((row) => row.targetId === job.id && row.meta?.forced),
+        ).toBe(true)
+        // The next release dispatches normally.
+        const { job: next } = await queue(s.id)
+        await processJob(next, {
+          adapter: createMockDeploymentAdapter(),
+          audit: noAudit,
+        })
+        expect((await state(next.id)).status).toBe('succeeded')
       }))
 
     it('requires admin confirmation and records manual terminal resolution', async () =>

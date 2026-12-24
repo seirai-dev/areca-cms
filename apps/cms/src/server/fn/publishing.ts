@@ -4,6 +4,7 @@ import { z } from '#/lib/zod'
 import { requireAgencyAdmin, requireUser } from '#/lib/session.server'
 import { m } from '#/paraglide/messages'
 import {
+  forceCancelJob,
   reconcileDeploymentJob,
   resolveUncertainDeploymentJob,
 } from '#/server/publishing/job-run'
@@ -181,4 +182,12 @@ export const resolveUncertainDeploymentJobFn = createServerFn({
       actorId: session.user.id,
       upstreamStopped: data.upstreamStopped,
     })
+  })
+
+/** Stops a running build at once; agency admins only (see `forceCancelJob`). */
+export const forceCancelJobFn = createServerFn({ method: 'POST', ...loose })
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler(async ({ data }) => {
+    const session = await requireAgencyAdmin()
+    return forceCancelJob({ jobId: data.id, actorId: session.user.id })
   })

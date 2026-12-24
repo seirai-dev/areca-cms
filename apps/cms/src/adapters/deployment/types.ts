@@ -39,7 +39,8 @@ export interface DeploymentAdapter {
   waitForCompletion: (
     target: DeploymentTarget,
     deploymentId: string,
-    opts: { timeoutMs: number; pollMs: number },
+    /** `signal` aborts the wait: it then rejects with the signal's reason. */
+    opts: { timeoutMs: number; pollMs: number; signal?: AbortSignal },
     log: (line: string) => void,
   ) => Promise<'done' | 'error' | 'timeout'>
   healthCheck: (

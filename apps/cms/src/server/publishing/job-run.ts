@@ -184,11 +184,18 @@ export async function processJob(job: BuildJob, deps: ProcessJobDeps = {}) {
   }
   const dispatch = { uncertain: job.dispatchUncertain }
   const { where: fence, fenced } = leaseFence(job)
+  // Aborted once the lease is gone (a force cancel, or recovery), so a
+  // deploy wait stops instead of polling a job nobody owns any more.
+  const leaseLost = new AbortController()
   const heartbeat = setInterval(() => {
     void db
       .update(buildJob)
       .set({ leaseExpiresAt: new Date(Date.now() + LEASE_MS) })
       .where(fence)
+      .returning({ id: buildJob.id })
+      .then((owned) => {
+        if (owned.length === 0) leaseLost.abort(new Error(LEASE_LOST))
+      })
       .catch((error) =>
         logger.error('lease renewal failed', { jobId: job.id, err: error }),
       )
@@ -285,6 +292,7 @@ export async function processJob(job: BuildJob, deps: ProcessJobDeps = {}) {
         fenced,
         dispatch,
         log,
+        signal: leaseLost.signal,
       })
       if (failure) {
         await failJob(job, pub.id, failure, existingSite.organizationId)
@@ -369,6 +377,7 @@ async function runDeployment({
   fenced,
   dispatch,
   log,
+  signal,
 }: {
   job: BuildJob
   pub: Publication
@@ -378,6 +387,7 @@ async function runDeployment({
   fenced: Fenced
   dispatch: { uncertain: boolean }
   log: (line: string) => void
+  signal?: AbortSignal
 }): Promise<string | null> {
   if (!hasCompleteDeploymentTarget(target))
     throw new Error(m.server_publication_deployment_required())
@@ -424,7 +434,7 @@ async function runDeployment({
   const wait = await adapter.waitForCompletion(
     target,
     deploymentId,
-    { timeoutMs: DEPLOY_TIMEOUT_MS, pollMs: DEPLOY_POLL_MS },
+    { timeoutMs: DEPLOY_TIMEOUT_MS, pollMs: DEPLOY_POLL_MS, signal },
     log,
   )
   if (wait === 'timeout')
@@ -678,6 +688,90 @@ export async function reconcileDeploymentJob(
   return (
     await db.select().from(buildJob).where(eq(buildJob.id, jobId)).limit(1)
   )[0]
+}
+
+/**
+ * Agency admin escape hatch: stops a running job without waiting for its
+ * worker or the deploy timeout. The job leaves the running statuses, so the
+ * worker's lease fence fails on its next write or heartbeat and it gives up;
+ * the dispatch block is cleared so the site can go live again. The admin
+ * confirms that any upstream deployment was stopped.
+ */
+export async function forceCancelJob(input: {
+  jobId: string
+  actorId: string
+}) {
+  const actor = (
+    await db
+      .select({ isAgencyAdmin: user.isAgencyAdmin })
+      .from(user)
+      .where(eq(user.id, input.actorId))
+      .limit(1)
+  ).at(0)
+  if (!actor?.isAgencyAdmin)
+    throw new Error('Only agency admins can force cancel a running build')
+  return db.transaction(async (tx) => {
+    const candidate = (
+      await tx
+        .select()
+        .from(buildJob)
+        .where(eq(buildJob.id, input.jobId))
+        .limit(1)
+    ).at(0)
+    if (!candidate) throw new Error('Build job not found')
+    const existingSite = (
+      await tx
+        .select(siteCoreColumns)
+        .from(site)
+        .where(eq(site.id, candidate.siteId))
+        .for('update')
+        .limit(1)
+    ).at(0)
+    if (!existingSite) throw new Error('Site not found')
+    const now = new Date()
+    const cancelled = (
+      await tx
+        .update(buildJob)
+        .set({
+          status: 'cancelled',
+          finishedAt: now,
+          leaseExpiresAt: null,
+          dispatchUncertain: false,
+          error: 'Force cancelled by an agency admin',
+        })
+        .where(
+          and(
+            eq(buildJob.id, input.jobId),
+            inArray(buildJob.status, RUNNING_JOB_STATUSES),
+          ),
+        )
+        .returning()
+    ).at(0)
+    if (!cancelled)
+      throw new Error('Only a running build can be force cancelled')
+    await tx
+      .update(publication)
+      .set({ status: 'failed' })
+      .where(eq(publication.id, cancelled.publicationId))
+    await audit(
+      {
+        organizationId: existingSite.organizationId,
+        siteId: existingSite.id,
+        actorId: input.actorId,
+        action: 'build_job.cancelled',
+        targetType: 'build_job',
+        targetId: cancelled.id,
+        meta: {
+          forced: true,
+          publicationId: cancelled.publicationId,
+          previousStatus: candidate.status,
+          upstreamDeploymentId: cancelled.upstreamDeploymentId,
+        },
+      },
+      tx,
+    )
+    return cancelled
+  })
 }
 
 /** Explicit terminal resolution after an agency admin has stopped/drained upstream. */

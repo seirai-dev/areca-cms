@@ -3097,5 +3097,9 @@
   "account_email_change_taken": "Een ander account gebruikt dat e-mailadres al, dus het is niet gewijzigd.",
   "account_email_reauth_body": "Voor je veiligheid moet je recent zijn ingelogd om je e-mailadres te wijzigen. Log opnieuw in en je komt meteen hier terug.",
   "activity_user_email_change_request": "heeft gevraagd het e-mailadres te wijzigen",
-  "activity_user_email_change": "heeft het e-mailadres gewijzigd"
+  "activity_user_email_change": "heeft het e-mailadres gewijzigd",
+  "golive_force_cancel": "Geforceerd stoppen",
+  "golive_force_cancel_title": "Deze build geforceerd stoppen?",
+  "golive_force_cancel_description": "Gebruik dit als een release vastzit. Hij stopt meteen en je kunt weer live gaan. Loopt de deploy nog bij je hostingprovider, stop hem daar dan ook.",
+  "golive_force_cancel_keep": "Laten doorlopen"
 }

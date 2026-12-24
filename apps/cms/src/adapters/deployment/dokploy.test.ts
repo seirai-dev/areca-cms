@@ -348,6 +348,53 @@ describe('createDokployAdapter', () => {
     expect(result).toBe('error')
   })
 
+  it('treats a deployment cancelled in Dokploy as an error', async () => {
+    const adapter = createDokployAdapter({
+      baseUrl: 'http://dokploy.test',
+      apiKey: 'k',
+      ...localTestOptions,
+      fetch: fakeFetch(() =>
+        json({
+          applicationStatus: 'idle',
+          deployments: [{ deploymentId: 'dep-1', status: 'cancelled' }],
+        }),
+      ),
+    })
+    const result = await adapter.waitForCompletion(
+      target,
+      'dep-1',
+      { timeoutMs: 200, pollMs: 10 },
+      () => {},
+    )
+    expect(result).toBe('error')
+  })
+
+  it('stops waiting when its signal aborts', async () => {
+    const controller = new AbortController()
+    let polls = 0
+    const adapter = createDokployAdapter({
+      baseUrl: 'http://dokploy.test',
+      apiKey: 'k',
+      ...localTestOptions,
+      fetch: fakeFetch(() => {
+        polls += 1
+        if (polls === 2) controller.abort(new Error('lease lost'))
+        return json({
+          deployments: [{ deploymentId: 'dep-1', status: 'running' }],
+        })
+      }),
+    })
+    await expect(
+      adapter.waitForCompletion(
+        target,
+        'dep-1',
+        { timeoutMs: 5000, pollMs: 10, signal: controller.signal },
+        () => {},
+      ),
+    ).rejects.toThrow('lease lost')
+    expect(polls).toBe(2)
+  })
+
   it('does not treat a leftover applicationStatus done as success', async () => {
     let polls = 0
     const adapter = createDokployAdapter({
