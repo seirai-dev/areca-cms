@@ -128,11 +128,13 @@ export async function waitForDeployment(options: {
   failureReason: (error: unknown) => string
   log: Log
   onError?: () => Promise<void>
+  signal?: AbortSignal
 }): Promise<'done' | 'error' | 'timeout'> {
-  const { now, sleep, log } = options
+  const { now, sleep, log, signal } = options
   const deadline = now() + options.timeoutMs
   let lastStatus: string | undefined
   while (now() < deadline) {
+    signal?.throwIfAborted()
     // A status poll survives about 30 seconds of transient failures, capped
     // to this wait's deadline, before the error is thrown as before.
     const result = await retryTransient(options.poll, {
@@ -161,5 +163,6 @@ export async function waitForDeployment(options: {
     if (wait <= 0) break
     await sleep(wait)
   }
+  signal?.throwIfAborted()
   return 'timeout'
 }

@@ -55,6 +55,7 @@ import {
 import type { JobRow, PublicationOrigin, PublicationRow } from './queries'
 import {
   useCancelJob,
+  useForceCancelJob,
   useRollback,
   useReconcileDeployment,
   useResolveUncertainDeployment,
@@ -82,6 +83,7 @@ export function ReleaseHistory({
   const [restoreTarget, setRestoreTarget] =
     React.useState<PublicationRow | null>(null)
   const [cancelTarget, setCancelTarget] = React.useState<JobRow | null>(null)
+  const [forceTarget, setForceTarget] = React.useState<JobRow | null>(null)
   const [logJobId, setLogJobId] = React.useState<string | null>(null)
   const [othersOpen, setOthersOpen] = React.useState(false)
 
@@ -92,6 +94,7 @@ export function ReleaseHistory({
   const jobs = useQuery(jobsQuery(siteId))
   const rollback = useRollback(siteId)
   const cancelJob = useCancelJob(siteId)
+  const forceCancelJob = useForceCancelJob(siteId)
   const isAgencyAdmin = useRouteContext({ from: '/_app' }).me.user.isAgencyAdmin
 
   const limit = PUBLICATIONS_PAGE_SIZE * pages
@@ -185,6 +188,7 @@ export function ReleaseHistory({
                   onRestore={() => setRestoreTarget(row)}
                   onLog={(job) => setLogJobId(job.id)}
                   onCancel={(job) => setCancelTarget(job)}
+                  onForceCancel={isAgencyAdmin ? setForceTarget : undefined}
                 />
               )
             })}
@@ -229,6 +233,7 @@ export function ReleaseHistory({
               canManage={canManage}
               onLog={(job) => setLogJobId(job.id)}
               onCancel={(job) => setCancelTarget(job)}
+              onForceCancel={isAgencyAdmin ? setForceTarget : undefined}
             />
           ) : null}
         </div>
@@ -267,6 +272,24 @@ export function ReleaseHistory({
         onConfirm={async () => {
           if (cancelTarget)
             await cancelJob.mutateAsync(cancelTarget.id).catch(() => undefined)
+        }}
+      />
+      <ConfirmDialog
+        open={forceTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) setForceTarget(null)
+        }}
+        title={m.golive_force_cancel_title()}
+        description={m.golive_force_cancel_description()}
+        confirmLabel={m.golive_force_cancel()}
+        cancelLabel={m.golive_force_cancel_keep()}
+        variant="destructive"
+        onConfirm={async () => {
+          // The mutation shows its own error toast.
+          if (forceTarget)
+            await forceCancelJob
+              .mutateAsync(forceTarget.id)
+              .catch(() => undefined)
         }}
       />
       <BuildLogSheet jobId={logJobId} onClose={() => setLogJobId(null)} />
@@ -354,6 +377,7 @@ function ReleaseItem({
   onRestore,
   onLog,
   onCancel,
+  onForceCancel,
 }: {
   row: PublicationRow
   jobs: JobRow[]
@@ -363,6 +387,8 @@ function ReleaseItem({
   onRestore: () => void
   onLog: (job: JobRow) => void
   onCancel: (job: JobRow) => void
+  /** Agency admins only: stop a running build. */
+  onForceCancel?: (job: JobRow) => void
 }) {
   const reduce = useReducedMotion()
   const meta = PUBLICATION_STATUS[row.status]
@@ -498,6 +524,7 @@ function ReleaseItem({
                   canManage={canManage}
                   onLog={onLog}
                   onCancel={onCancel}
+                  onForceCancel={onForceCancel}
                 />
               </TimelineCard>
             </motion.div>
@@ -525,11 +552,13 @@ function JobList({
   canManage,
   onLog,
   onCancel,
+  onForceCancel,
 }: {
   jobs: JobRow[]
   canManage: boolean
   onLog: (job: JobRow) => void
   onCancel: (job: JobRow) => void
+  onForceCancel?: (job: JobRow) => void
 }) {
   if (jobs.length === 0) {
     return (
@@ -549,7 +578,7 @@ function JobList({
             className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] bg-background-subtle px-2.5 py-2"
           >
             <JobStatusPill status={job.status} size="sm" />
-            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-caption font-normal text-text-muted tnum">
+            <span className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-x-2 text-caption font-normal text-text-muted tnum">
               <RelativeTime value={job.createdAt} />
               {took ? <span>· {took}</span> : null}
               <span>
@@ -559,7 +588,7 @@ function JobList({
                   : m.sites_attempts_other({ count: job.attempts })}
               </span>
             </span>
-            <span className="flex items-center gap-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-1">
               <Button
                 type="button"
                 size="xs"
@@ -588,6 +617,18 @@ function JobList({
                     {m.sites_cancel()}
                   </Button>
                 </Hint>
+              ) : onForceCancel && isActiveJobStatus(job.status) ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="quiet"
+                  className="text-text-error hover:text-text-error"
+                  onClick={() => onForceCancel(job)}
+                  data-testid="force-cancel-job"
+                >
+                  <XCircle />
+                  {m.golive_force_cancel()}
+                </Button>
               ) : null}
             </span>
             {job.status === 'failed' && job.error ? (

@@ -242,13 +242,19 @@ export function createCloudflareAdapter(
       return found
     },
 
-    waitForCompletion(target, deploymentId, { timeoutMs, pollMs }, log) {
+    waitForCompletion(
+      target,
+      deploymentId,
+      { timeoutMs, pollMs, signal },
+      log,
+    ) {
       const cf = requireCloudflare(target)
       return waitForDeployment({
         deploymentId,
         poll: () => poll(cf, deploymentId),
         timeoutMs,
         pollMs,
+        signal,
         now,
         sleep,
         isTransient,

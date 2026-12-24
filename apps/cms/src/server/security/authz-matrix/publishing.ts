@@ -89,6 +89,26 @@ export const publishingRows = {
       }
     },
   },
+  forceCancelJobFn: {
+    policy: 'agency',
+    doc: 'agency admin (MFA); stops a running build and clears its dispatch block',
+    prepare: async (w) => {
+      const s = await w.fresh.site('X')
+      const p = await w.fresh.publication(s.id, `fc-${uniq()}`, 'superseded')
+      const j = await w.fresh.job(s.id, p.id, 'succeeded')
+      await db
+        .update(buildJob)
+        .set({ status: 'deploying' })
+        .where(eq(buildJob.id, j.id))
+      return {
+        data: { id: j.id },
+        untouched: exists(
+          buildJob,
+          and(eq(buildJob.id, j.id), eq(buildJob.status, 'deploying')),
+        ),
+      }
+    },
+  },
   resolveUncertainDeploymentJobFn: {
     policy: 'agency',
     doc: 'agency admin (MFA); reason and upstream-stop confirmation required',

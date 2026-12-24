@@ -10,6 +10,7 @@ import { queryKeys } from '#/lib/query-keys'
 import { m } from '#/paraglide/messages'
 import {
   cancelJobFn,
+  forceCancelJobFn,
   reconcileDeploymentJobFn,
   resolveUncertainDeploymentJobFn,
   requestPublicationFn,
@@ -152,6 +153,19 @@ export function useCancelJob(siteId: string) {
   const invalidate = useInvalidateGoLive(siteId)
   return useMutation({
     mutationFn: (jobId: string) => cancelJobFn({ data: { id: jobId } }),
+    onSuccess: async () => {
+      toast.success(m.sites_job_cancelled())
+      await invalidate()
+    },
+    onError: (error) =>
+      toast.error(errorMessage(error, m.sites_cancel_job_failed())),
+  })
+}
+
+export function useForceCancelJob(siteId: string) {
+  const invalidate = useInvalidateGoLive(siteId)
+  return useMutation({
+    mutationFn: (jobId: string) => forceCancelJobFn({ data: { id: jobId } }),
     onSuccess: async () => {
       toast.success(m.sites_job_cancelled())
       await invalidate()

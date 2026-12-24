@@ -230,6 +230,7 @@ unchanged (each row carries a side-effect probe).
 | `getBuildJobFn` | `publishing.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |
 | `cancelJobFn` | `publishing.ts` | `org-owner` | org owner, agency admin (MFA) |
 | `reconcileDeploymentJobFn` | `publishing.ts` | `org-owner` | org owner, agency admin (MFA) |
+| `forceCancelJobFn` | `publishing.ts` | `agency` | agency admin (MFA); stops a running build and clears its dispatch block |
 | `resolveUncertainDeploymentJobFn` | `publishing.ts` | `agency` | agency admin (MFA); reason and upstream-stop confirmation required |
 | `getSiteReleaseStatusFn` | `publishing.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |
 | `listPendingReleaseChangesFn` | `publishing.ts` | `org-editor` | org editor, org owner, agency admin (MFA) |
